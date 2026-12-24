@@ -22,13 +22,15 @@ pub struct ServerConfig {
     pub github_app: Option<GithubAppConfig>,
 }
 
-/// GitHub integration settings, present only when `GITHUB_TOKEN`, `GITHUB_OWNER`
-/// and `GITHUB_REPO` are all configured. `project_number` is optional — when set,
-/// created issues are also added to that user/org Projects v2 board.
+#[derive(Debug, Clone)]
+pub enum GithubCredential {
+    Token(String),
+    Cli { account: i64, subject: String },
+}
+
 #[derive(Debug, Clone)]
 pub struct GithubConfig {
-    /// Personal Access Token (classic: `repo`, `project`; or fine-grained with Issues + Projects RW).
-    pub token: String,
+    pub credential: GithubCredential,
     /// Repository owner (user or org login), e.g. `octocat`.
     pub owner: String,
     /// Repository name, e.g. `hello-world`.
@@ -41,6 +43,7 @@ pub struct GithubConfig {
 
 #[derive(Debug, Clone)]
 pub struct GithubAppConfig {
+    pub slug: Option<String>,
     pub client_id: String,
     pub client_secret: String,
     pub callback_url: String,
@@ -92,6 +95,7 @@ impl ServerConfig {
 impl GithubAppConfig {
     pub fn from_env() -> Option<Self> {
         Some(Self {
+            slug: env::var("GITHUB_APP_SLUG").ok().filter(|v| !v.is_empty()),
             client_id: env::var("GITHUB_APP_CLIENT_ID")
                 .ok()
                 .filter(|value| !value.trim().is_empty())?,
@@ -121,7 +125,7 @@ impl GithubConfig {
             .map(|s| matches!(s.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
             .unwrap_or(false);
         Some(Self {
-            token,
+            credential: GithubCredential::Token(token),
             owner,
             repo,
             project_number,

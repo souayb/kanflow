@@ -36,7 +36,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import DashboardCustomizer from './DashboardCustomizer';
 import { summarizeProjectProgress } from '../lib/ai';
 
-const CHART_PALETTE = ['#5D6C7B', '#F7B928', '#0064E0', '#31A24C', '#A121CE'];
+const CHART_PALETTE = ['var(--color-kf-slate)', 'var(--color-kf-warning)', 'var(--color-kf-chart-blue)', 'var(--color-kf-success)', 'var(--color-kf-chart-purple)'];
 
 function KanflowAiInsightCard() {
   const { tasks, projects, activeProjectId } = useApp();
@@ -82,29 +82,29 @@ function KanflowAiInsightCard() {
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.98 }}
-      className="lg:col-span-1 bg-kf-meta-blue p-8 rounded-[24px] shadow-lg relative overflow-hidden group text-kf-white"
+      className="lg:col-span-1 kf-card p-8 rounded-[24px] shadow-lg relative overflow-hidden group text-kf-charcoal"
     >
       <div className="absolute top-0 right-0 w-40 h-40 bg-kf-meta-blue-light/30 rounded-full blur-3xl -translate-y-10 translate-x-10 group-hover:scale-110 transition-transform duration-700" />
       <div className="relative z-10">
         <div className="flex items-center gap-3 mb-5">
           <div className="p-2 bg-white/15 rounded-[12px] backdrop-blur-sm">
-            <Sparkles size={20} className="text-kf-white" />
+            <Sparkles size={20} className="text-kf-charcoal" />
           </div>
           <h3 className="font-medium text-sm tracking-tight">Kanflow AI insight</h3>
         </div>
         {loading ? (
-          <div className="flex items-center gap-3 text-sm text-white/90 py-4">
+          <div className="flex items-center gap-3 text-sm text-kf-charcoal/90 py-4">
             <Loader2 className="animate-spin shrink-0" size={20} />
             Analyzing project…
           </div>
         ) : (
-          <p className="text-sm text-white/90 leading-relaxed mb-6 whitespace-pre-wrap">{insight}</p>
+          <p className="text-sm text-kf-charcoal/90 leading-relaxed mb-6 whitespace-pre-wrap">{insight}</p>
         )}
         <button
           type="button"
           disabled={loading}
           onClick={() => void load()}
-          className="w-full py-3 kf-btn-primary !bg-kf-white !text-kf-meta-blue hover:!bg-kf-baby-blue disabled:opacity-60"
+          className="w-full py-3 kf-btn-primary disabled:opacity-60"
         >
           <Zap size={14} className="inline mr-2 align-middle" />
           Refresh insight
@@ -207,13 +207,13 @@ export default function DashboardView() {
   const activeWidgets = [...dashboardWidgets].filter((w) => w.enabled).sort((a, b) => a.order - b.order);
 
   return (
-    <div className="space-y-8 md:space-y-10 pb-12 custom-scrollbar">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="dashboard-view space-y-5 @min-[700px]:space-y-8 pb-12 custom-scrollbar">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl md:text-4xl font-medium tracking-tight text-kf-charcoal">Dashboard</h2>
           <p className="text-kf-slate text-sm mt-2">Overview for {activeProject?.name ?? 'your workspace'}.</p>
         </div>
-        <div className="flex items-center gap-3 flex-wrap">
+        <div className="dash-actions flex items-center gap-3 flex-wrap">
           <button
             type="button"
             onClick={() => setIsCustomizing(true)}
@@ -241,7 +241,7 @@ export default function DashboardView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
+      <div className="dash-stats grid grid-cols-2 @min-[800px]:grid-cols-4 gap-3 @min-[800px]:gap-5">
         {stats.map((stat, idx) => (
           <motion.div
             key={stat.label}
@@ -275,7 +275,7 @@ export default function DashboardView() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
+      <div className="grid grid-cols-1 @min-[680px]:grid-cols-2 @min-[1000px]:grid-cols-3 gap-5">
         <AnimatePresence mode="popLayout">
           {activeWidgets.map((widget) => (
             <React.Fragment key={widget.id}>
@@ -285,14 +285,14 @@ export default function DashboardView() {
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}
-                  className="lg:col-span-2 kf-card-elevated p-6 md:p-8"
+                  className="@min-[680px]:col-span-2 kf-card-elevated p-5 @min-[1000px]:p-7"
                 >
-                  <div className="flex items-center justify-between mb-6">
+                  <div className="flex flex-wrap gap-3 items-center justify-between mb-6">
                     <h3 className="font-medium text-sm text-kf-charcoal flex items-center gap-2">
                       <TrendingUp size={18} className="text-kf-meta-blue" strokeWidth={1.75} />
                       Throughput
                     </h3>
-                    <div className="hidden sm:flex gap-6 text-xs text-kf-slate">
+                    <div className="flex flex-wrap gap-4 text-xs text-kf-slate">
                       <span className="inline-flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full bg-kf-success" />
                         Completed
@@ -308,40 +308,40 @@ export default function DashboardView() {
                       <AreaChart data={activityData}>
                         <defs>
                           <linearGradient id="colorCompleted" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#31A24C" stopOpacity={0.25} />
-                            <stop offset="95%" stopColor="#31A24C" stopOpacity={0} />
+                            <stop offset="5%" stopColor="var(--color-kf-success)" stopOpacity={0.25} />
+                            <stop offset="95%" stopColor="var(--color-kf-success)" stopOpacity={0} />
                           </linearGradient>
                           <linearGradient id="colorAdded" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#0064E0" stopOpacity={0.22} />
-                            <stop offset="95%" stopColor="#0064E0" stopOpacity={0} />
+                            <stop offset="5%" stopColor="var(--color-kf-chart-blue)" stopOpacity={0.22} />
+                            <stop offset="95%" stopColor="var(--color-kf-chart-blue)" stopOpacity={0} />
                           </linearGradient>
                         </defs>
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#DEE3E9" />
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-kf-divider-gray)" />
                         <XAxis
                           dataKey="name"
                           axisLine={false}
                           tickLine={false}
-                          tick={{ fontSize: 11, fill: '#5D6C7B', fontWeight: 500 }}
+                          tick={{ fontSize: 11, fill: 'var(--color-kf-slate)', fontWeight: 500 }}
                         />
-                        <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#5D6C7B', fontWeight: 500 }} />
+                        <YAxis width={32} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--color-kf-slate)', fontWeight: 500 }} />
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#FFFFFF',
+                            backgroundColor: 'var(--color-kf-white)',
                             borderRadius: '12px',
-                            border: '1px solid #DEE3E9',
+                            border: '1px solid var(--color-kf-divider-gray)',
                             boxShadow: 'var(--shadow-kf-card)',
                           }}
-                          labelStyle={{ color: '#1C2B33', fontWeight: 600 }}
+                          labelStyle={{ color: 'var(--color-kf-charcoal)', fontWeight: 600 }}
                         />
                         <Area
                           type="monotone"
                           dataKey="completed"
-                          stroke="#31A24C"
+                          stroke="var(--color-kf-success)"
                           fillOpacity={1}
                           fill="url(#colorCompleted)"
                           strokeWidth={2}
                         />
-                        <Area type="monotone" dataKey="added" stroke="#0064E0" fillOpacity={1} fill="url(#colorAdded)" strokeWidth={2} />
+                        <Area type="monotone" dataKey="added" stroke="var(--color-kf-chart-blue)" fillOpacity={1} fill="url(#colorAdded)" strokeWidth={2} />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
@@ -354,7 +354,7 @@ export default function DashboardView() {
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}
-                  className="kf-card-elevated p-6 md:p-8"
+                  className="kf-card-elevated p-5 @min-[1000px]:p-7"
                 >
                   <h3 className="font-medium text-sm text-kf-charcoal mb-6">Tasks by column</h3>
                   <div className="h-[220px] md:h-[250px]">
@@ -376,9 +376,9 @@ export default function DashboardView() {
                         </Pie>
                         <Tooltip
                           contentStyle={{
-                            backgroundColor: '#FFFFFF',
+                            backgroundColor: 'var(--color-kf-white)',
                             borderRadius: '12px',
-                            border: '1px solid #DEE3E9',
+                            border: '1px solid var(--color-kf-divider-gray)',
                           }}
                         />
                       </PieChart>
@@ -406,7 +406,7 @@ export default function DashboardView() {
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}
-                  className="lg:col-span-1 kf-card-elevated p-6 md:p-8"
+                  className="lg:col-span-1 kf-card-elevated p-5 @min-[1000px]:p-7"
                 >
                   <h3 className="font-medium text-sm text-kf-charcoal mb-5 flex items-center gap-2">
                     <Activity size={18} className="text-kf-meta-blue" strokeWidth={1.75} />
@@ -453,7 +453,7 @@ export default function DashboardView() {
                   initial={{ opacity: 0, scale: 0.98 }}
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.98 }}
-                  className="lg:col-span-1 kf-card-elevated p-6 md:p-8"
+                  className="lg:col-span-1 kf-card-elevated p-5 @min-[1000px]:p-7"
                 >
                   <h3 className="font-medium text-sm text-kf-charcoal mb-5 flex items-center gap-2">
                     <Target size={18} className="text-kf-error" strokeWidth={1.75} />

@@ -75,9 +75,9 @@ export default function ReviewsView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 md:p-10">
+    <div className="pb-8">
       <div className="mb-8">
-        <h1 className="text-2xl font-medium tracking-tight text-kf-charcoal flex items-center gap-3">
+        <h1 className="text-2xl md:text-4xl font-medium tracking-tight text-kf-charcoal flex items-center gap-3">
           <GitPullRequest className="text-kf-meta-blue" strokeWidth={1.75} />
           Reviews
         </h1>
@@ -108,7 +108,7 @@ export default function ReviewsView() {
             >
               <button
                 type="button"
-                className="text-left min-w-0 flex-1"
+                className="text-left min-w-0 flex-1 basis-60"
                 onClick={() => openTaskOnBoard(task.id)}
               >
                 <div className="text-sm font-medium text-kf-charcoal truncate">{task.title}</div>

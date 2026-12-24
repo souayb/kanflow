@@ -7,7 +7,8 @@
 use serde_json::json;
 use tokio::sync::OnceCell;
 
-use crate::config::GithubConfig;
+use crate::config::{GithubConfig, GithubCredential};
+use reqwest::Method;
 
 const REST_BASE: &str = "https://api.github.com";
 const GRAPHQL_URL: &str = "https://api.github.com/graphql";
@@ -94,11 +95,42 @@ impl GithubClient {
         &self.cfg.repo
     }
 
-    fn auth(&self, rb: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        rb.bearer_auth(&self.cfg.token)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", API_VERSION)
+    pub fn available_to(&self, user: &crate::auth::KanflowAuth) -> bool {
+        match &self.cfg.credential {
+            GithubCredential::Cli { subject, .. } => user.cli_allowed && subject == &user.sub,
+            GithubCredential::Token(_) => true,
+        }
+    }
+
+    async fn request(
+        &self,
+        method: Method,
+        url: &str,
+        payload: Option<&serde_json::Value>,
+        operation: &str,
+    ) -> anyhow::Result<serde_json::Value> {
+        match &self.cfg.credential {
+            GithubCredential::Cli { account, .. } => {
+                let path = url
+                    .strip_prefix("https://api.github.com/")
+                    .ok_or_else(|| anyhow::anyhow!("invalid GitHub endpoint"))?;
+                crate::github_cli::request(*account, method.as_str(), path, payload).await
+            }
+            GithubCredential::Token(token) => {
+                let mut request = self
+                    .http
+                    .request(method, url)
+                    .bearer_auth(token)
+                    .header("User-Agent", USER_AGENT)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("X-GitHub-Api-Version", API_VERSION);
+                if let Some(value) = payload {
+                    request = request.json(value);
+                }
+                let response = ensure_ok(request.send().await?, operation).await?;
+                Ok(response.json().await?)
+            }
+        }
     }
 
     // ── Issues (REST) ─────────────────────────────────────────────────────────
@@ -115,13 +147,9 @@ impl GithubClient {
             self.cfg.owner, self.cfg.repo
         );
         let payload = json!({ "title": title, "body": body, "labels": labels });
-        let res = self
-            .auth(self.http.post(&url))
-            .json(&payload)
-            .send()
+        let v = self
+            .request(Method::POST, &url, Some(&payload), "create_issue")
             .await?;
-        let res = ensure_ok(res, "create_issue").await?;
-        let v: serde_json::Value = res.json().await?;
         parse_issue(&v)
     }
 
@@ -138,12 +166,8 @@ impl GithubClient {
             self.cfg.owner, self.cfg.repo
         );
         let payload = json!({ "title": title, "body": body, "state": state.as_str() });
-        let res = self
-            .auth(self.http.patch(&url))
-            .json(&payload)
-            .send()
+        self.request(Method::PATCH, &url, Some(&payload), "update_issue")
             .await?;
-        ensure_ok(res, "update_issue").await?;
         Ok(())
     }
 
@@ -153,12 +177,13 @@ impl GithubClient {
             "{REST_BASE}/repos/{}/{}/issues/{number}",
             self.cfg.owner, self.cfg.repo
         );
-        let res = self
-            .auth(self.http.patch(&url))
-            .json(&json!({ "state": "closed" }))
-            .send()
-            .await?;
-        ensure_ok(res, "close_issue").await?;
+        self.request(
+            Method::PATCH,
+            &url,
+            Some(&json!({ "state": "closed" })),
+            "close_issue",
+        )
+        .await?;
         Ok(())
     }
 
@@ -169,9 +194,7 @@ impl GithubClient {
     /// default branch, and this only runs once per manual "create branch" click.
     pub async fn default_branch(&self) -> anyhow::Result<String> {
         let url = format!("{REST_BASE}/repos/{}/{}", self.cfg.owner, self.cfg.repo);
-        let res = self.auth(self.http.get(&url)).send().await?;
-        let res = ensure_ok(res, "get_repo").await?;
-        let v: serde_json::Value = res.json().await?;
+        let v = self.request(Method::GET, &url, None, "get_repo").await?;
         v.get("default_branch")
             .and_then(|b| b.as_str())
             .map(str::to_string)
@@ -188,9 +211,9 @@ impl GithubClient {
             "{REST_BASE}/repos/{}/{}/git/ref/heads/{base}",
             self.cfg.owner, self.cfg.repo
         );
-        let res = self.auth(self.http.get(&ref_url)).send().await?;
-        let res = ensure_ok(res, "get_base_ref").await?;
-        let v: serde_json::Value = res.json().await?;
+        let v = self
+            .request(Method::GET, &ref_url, None, "get_base_ref")
+            .await?;
         let sha = v
             .get("object")
             .and_then(|o| o.get("sha"))
@@ -202,12 +225,8 @@ impl GithubClient {
             self.cfg.owner, self.cfg.repo
         );
         let payload = json!({ "ref": format!("refs/heads/{name}"), "sha": sha });
-        let res = self
-            .auth(self.http.post(&create_url))
-            .json(&payload)
-            .send()
+        self.request(Method::POST, &create_url, Some(&payload), "create_branch")
             .await?;
-        ensure_ok(res, "create_branch").await?;
 
         Ok(BranchRef {
             name: name.to_string(),
@@ -233,13 +252,9 @@ impl GithubClient {
             self.cfg.owner, self.cfg.repo
         );
         let payload = json!({ "title": title, "body": body, "head": head, "base": base });
-        let res = self
-            .auth(self.http.post(&url))
-            .json(&payload)
-            .send()
+        let v = self
+            .request(Method::POST, &url, Some(&payload), "create_pull_request")
             .await?;
-        let res = ensure_ok(res, "create_pull_request").await?;
-        let v: serde_json::Value = res.json().await?;
         parse_pull_request(&v)
     }
 
@@ -249,9 +264,9 @@ impl GithubClient {
             "{REST_BASE}/repos/{}/{}/pulls/{number}",
             self.cfg.owner, self.cfg.repo
         );
-        let res = self.auth(self.http.get(&url)).send().await?;
-        let res = ensure_ok(res, "get_pull_request").await?;
-        let v: serde_json::Value = res.json().await?;
+        let v = self
+            .request(Method::GET, &url, None, "get_pull_request")
+            .await?;
         let mut pr = parse_pull_request(&v)?;
         if let Ok(Some(d)) = self.pull_review_decision(number).await {
             pr.state = d;
@@ -364,13 +379,14 @@ impl GithubClient {
         query: &str,
         variables: serde_json::Value,
     ) -> anyhow::Result<serde_json::Value> {
-        let res = self
-            .auth(self.http.post(GRAPHQL_URL))
-            .json(&json!({ "query": query, "variables": variables }))
-            .send()
+        let v = self
+            .request(
+                Method::POST,
+                GRAPHQL_URL,
+                Some(&json!({ "query": query, "variables": variables })),
+                "graphql",
+            )
             .await?;
-        let res = ensure_ok(res, "graphql").await?;
-        let v: serde_json::Value = res.json().await?;
         if let Some(errors) = v
             .get("errors")
             .filter(|e| !e.as_array().map(|a| a.is_empty()).unwrap_or(true))

@@ -2,6 +2,7 @@
 
 use anyhow::Context;
 use kanflow_server::auth::{fetch_and_cache_jwks, AuthConfig};
+use kanflow_server::config::GithubCredential;
 use kanflow_server::config::{GithubConfig, ServerConfig};
 use kanflow_server::github::GithubClient;
 use kanflow_server::router;
@@ -68,16 +69,20 @@ async fn main() -> anyhow::Result<()> {
     // An in-app connection takes precedence; environment settings remain the
     // bootstrap/fallback for deployments managed entirely through secrets.
     let stored_github = if let Some(pool) = &pg {
-        sqlx::query_as::<_, (String, String, String, Option<i64>, bool)>(
-            "SELECT access_token, owner, repo, project_number, owner_is_org \
+        sqlx::query_as::<_, (Option<String>, String, String, Option<i64>, bool, Option<i64>, Option<String>)>(
+            "SELECT access_token, owner, repo, project_number, owner_is_org, cli_account, cli_subject \
              FROM github_integration WHERE id = 1",
         )
         .fetch_optional(pool)
         .await
         .context("load GitHub integration")?
         .map(
-            |(token, owner, repo, project_number, owner_is_org)| GithubConfig {
-                token,
+            |(token, owner, repo, project_number, owner_is_org, account, subject)| GithubConfig {
+                credential: match (token, account, subject) {
+                    (Some(token), _, _) => GithubCredential::Token(token),
+                    (None, Some(account), Some(subject)) => GithubCredential::Cli { account, subject },
+                    _ => unreachable!("invalid GitHub credential shape"),
+                },
                 owner,
                 repo,
                 project_number,
@@ -99,9 +104,60 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    let state = AppState::new(pg, mongo, auth)
+    let mut state = AppState::new(pg, mongo, auth)
         .with_github(github)
         .with_github_app(cfg.github_app.clone());
+    if state.github_app().is_none() {
+        if let (Some(pool), Ok(frontend), Ok(callback)) = (
+            &state.pg,
+            std::env::var("FRONTEND_PUBLIC_URL"),
+            std::env::var("GITHUB_APP_CALLBACK_URL"),
+        ) {
+            if let Some((client_id, client_secret, slug)) =
+                sqlx::query_as::<_, (String, String, String)>(
+                    "SELECT client_id, client_secret, slug FROM github_app_registration WHERE id=1",
+                )
+                .fetch_optional(pool)
+                .await?
+            {
+                state.set_github_app(kanflow_server::config::GithubAppConfig {
+                    client_id,
+                    client_secret,
+                    slug: Some(slug),
+                    callback_url: callback,
+                    frontend_url: frontend,
+                });
+            } else if std::env::var("GITHUB_APP_SETUP").as_deref() == Ok("true") {
+                state.registration =
+                    Some(std::sync::Arc::new(kanflow_server::state::Registration {
+                        frontend,
+                        callback,
+                        pending: Default::default(),
+                        // Single-user local development may nominate the demo account.
+                        operator: std::env::var("GITHUB_APP_SETUP_EMAIL")
+                            .ok()
+                            .filter(|s| !s.is_empty() && cfg.host == "127.0.0.1"),
+                    }));
+            }
+        }
+    }
+    if let (Ok(email), Ok(frontend)) = (
+        std::env::var("GITHUB_CLI_EMAIL"),
+        std::env::var("FRONTEND_PUBLIC_URL"),
+    ) {
+        state.local_cli =
+            kanflow_server::local_access::LocalAccess::new(&cfg.host, email, &frontend)
+                .map(std::sync::Arc::new);
+    }
+    if state.auth.is_some() {
+        state.calendar = state
+            .pg
+            .clone()
+            .and_then(|pool| {
+                kanflow_server::handlers::calendar::LocalCalendar::from_env(&cfg.host, pool)
+            })
+            .map(std::sync::Arc::new);
+    }
     let app = router(state);
 
     let addr = format!("{}:{}", cfg.host, cfg.port);

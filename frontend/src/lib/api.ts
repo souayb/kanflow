@@ -17,6 +17,15 @@ export function setTokenGetter(fn: () => string | undefined): void {
 
 // ── Shared types ──────────────────────────────────────────────────────────────
 
+export type PersonalEvent = {
+  id: string;
+  title: string;
+  notes: string;
+  start: number;
+  end: number;
+  allDay: boolean;
+};
+
 export interface ApiProject {
   id: string;
   name: string;
@@ -128,11 +137,22 @@ export interface ApiActivityEvent {
   createdAt: number;
 }
 
+export interface GithubRepository {
+  owner: string;
+  repo: string;
+  ownerIsOrg: boolean;
+  private: boolean;
+}
+
 export interface GithubIntegrationStatus {
   connected: boolean;
   configured?: boolean;
+  cliAvailable?: boolean;
+  restricted?: boolean;
   appAvailable?: boolean;
-  authMethod?: 'pat' | 'github_app';
+  setupAvailable?: boolean;
+  appSlug?: string;
+  authMethod?: 'pat' | 'github_app' | 'github_cli';
   owner?: string;
   repo?: string;
   defaultBranch?: string;
@@ -327,10 +347,30 @@ export const api = {
   listActivity: (projectId: string) =>
     apiFetch<{ events: ApiActivityEvent[] }>(`/api/v1/projects/${projectId}/activity`),
 
+  calendarEvents: (start: number, end: number, signal: AbortSignal) =>
+    apiFetch<PersonalEvent[]>(`/api/v1/calendar/events?start=${start}&end=${end}`, { signal }),
+  saveCalendarEvent: (event: PersonalEvent) => apiFetch<void>('/api/v1/calendar/events/' + event.id, {
+    method: 'PUT', body: JSON.stringify(event),
+  }),
+  deleteCalendarEvent: (id: string) => apiFetch<void>('/api/v1/calendar/events/' + id, { method: 'DELETE' }),
+  localCalendarStatus: () => apiFetch<{ available: boolean }>('/api/v1/calendar/local'),
+  savedMacCalendars: () => apiFetch<{ id: string; label: string }[]>('/api/v1/calendar/local', {
+    method: 'POST', body: JSON.stringify({ action: 'list' }),
+  }),
+  chooseCalendar: () => apiFetch<{ id: string; label: string }>('/api/v1/calendar/local', {
+    method: 'POST', body: JSON.stringify({ action: 'choose' }),
+  }),
+  localEvents: (id: string, start: number, end: number, signal: AbortSignal) =>
+    apiFetch<import('./calendarSources').CalendarItem[]>('/api/v1/calendar/local', {
+      method: 'POST', body: JSON.stringify({ action: 'events', id, start, end }), signal,
+    }),
+  removeCalendar: (id: string) => apiFetch<null>('/api/v1/calendar/local', {
+    method: 'POST', body: JSON.stringify({ action: 'remove', id }),
+  }),
+
   // Integrations
   getGithubStatus: () => apiFetch<GithubIntegrationStatus>('/api/v1/integrations/github'),
-  configureGithub: (body: {
-    token: string;
+  configureGithub: (body: ({ token: string } | { selectionId: string }) & {
     owner: string;
     repo: string;
     projectNumber?: number;
@@ -340,15 +380,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(body),
     }),
-  startGithubAuth: (body: {
-    owner: string;
-    repo: string;
-    projectNumber?: number;
-    ownerIsOrg?: boolean;
-  }) =>
-    apiFetch<{ authorizeUrl: string }>('/api/v1/integrations/github/authorize', {
+  startGithubCli: () =>
+    apiFetch<{ selectionId: string; login: string }>('/api/v1/integrations/github/cli', { method: 'POST' }),
+  startGithubAuth: () =>
+    apiFetch<{ authorizeUrl: string; selectionId: string }>('/api/v1/integrations/github/authorize', { method: 'POST' }),
+  startGithubSetup: () =>
+    apiFetch<{ state: string; manifest: Record<string, unknown> }>('/api/v1/integrations/github/register', { method: 'POST' }),
+  githubRepositories: (selectionId: string, page: number, signal?: AbortSignal) =>
+    apiFetch<{ repositories: GithubRepository[]; more: boolean }>('/api/v1/integrations/github/repositories', {
       method: 'POST',
-      body: JSON.stringify(body),
+      body: JSON.stringify({ selectionId, page }),
+      signal,
     }),
   disconnectGithub: () =>
     apiFetch<void>('/api/v1/integrations/github', { method: 'DELETE' }),

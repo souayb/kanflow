@@ -105,7 +105,7 @@ export default function CollaborationView() {
       for (const p of o.paths) conflictFolders.add(folderOf(p));
     }
     const ownerColors = new Map<string, string>();
-    const palette = ['#E8F3FF', '#E8F8EF', '#F3E8FF', '#FFF3E0', '#FCE4EC'];
+    const palette = ['light-dark(#dce6f1, #25303c)', 'light-dark(#dceee3, #263a32)', 'light-dark(#ebdff4, #332c40)', 'light-dark(#f3ead8, #3b3326)', 'light-dark(#f5e0e6, #402d35)'];
     let i = 0;
     for (const [ownerId] of grouped) {
       ownerColors.set(ownerId, palette[i % palette.length]!);
@@ -127,7 +127,7 @@ export default function CollaborationView() {
         topOwner,
         total,
         conflict: conflictFolders.has(folder),
-        color: ownerColors.get(topOwner) ?? '#F1F4F7',
+        color: ownerColors.get(topOwner) ?? 'var(--color-kf-warm-gray)',
         owners: [...owners.entries()],
       };
     });
@@ -164,10 +164,10 @@ export default function CollaborationView() {
   };
 
   return (
-    <div className="h-full overflow-y-auto p-6 md:p-10">
+    <div className="pb-8">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-2xl font-medium tracking-tight text-kf-charcoal">Collaboration</h1>
+          <h1 className="text-2xl md:text-4xl font-medium tracking-tight text-kf-charcoal">Collaboration</h1>
           <p className="text-kf-slate text-sm mt-2">
             Who is working on what — humans and agents, with file-level overlap warnings.
           </p>
@@ -211,7 +211,7 @@ export default function CollaborationView() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 @min-[820px]:grid-cols-2 gap-6">
         <section>
           <h2 className="font-medium text-sm text-kf-charcoal mb-4 flex items-center gap-2">
             <Users size={18} className="text-kf-meta-blue" strokeWidth={1.75} />
@@ -343,9 +343,9 @@ export default function CollaborationView() {
           <p className="text-xs text-kf-slate mb-4">
             Colour: who changes the most there. Stronger: more files. Red border: conflict.
           </p>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 @min-[520px]:grid-cols-2 gap-3">
             {repoMap.length === 0 && (
-              <p className="text-sm text-kf-slate col-span-2">No touched files on active sessions yet.</p>
+              <p className="text-sm text-kf-slate col-span-full">No touched files on active sessions yet.</p>
             )}
             {repoMap.map((cell) => (
               <div

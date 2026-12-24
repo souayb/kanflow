@@ -8,7 +8,9 @@ pub mod app;
 pub mod auth;
 pub mod config;
 pub mod github;
+pub mod github_cli;
 pub mod handlers;
+pub mod local_access;
 pub mod mongo_store;
 pub mod state;
 

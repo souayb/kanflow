@@ -1,3 +1,4 @@
+import ResponsiveDialog from './ResponsiveDialog';
 import React, { useState } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -39,19 +40,17 @@ export default function AdminCreateUserModal({ onClose }: { onClose: () => void 
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-      <button type="button" className="absolute inset-0 bg-kf-overlay/80 backdrop-blur-sm" onClick={onClose} aria-label="Close" />
+    <ResponsiveDialog labelledBy="admin-create-title" onClose={onClose} dismissOutside>
       <motion.div
         initial={{ opacity: 0, scale: 0.98 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="relative w-full max-w-md bg-kf-white rounded-[20px] border border-kf-divider-gray shadow-2xl p-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-2 text-kf-charcoal font-medium">
+          <div id="admin-create-title" className="flex items-center gap-2 text-kf-charcoal font-medium">
             <UserPlus size={20} className="text-kf-meta-blue" />
             Create user (database)
           </div>
-          <button type="button" onClick={onClose} className="p-2 rounded-[10px] hover:bg-kf-soft-gray text-kf-icon-secondary">
+          <button type="button" onClick={onClose} aria-label="Close" className="p-2 rounded-[10px] hover:bg-kf-soft-gray text-kf-icon-secondary">
             <X size={18} />
           </button>
         </div>
@@ -83,7 +82,7 @@ export default function AdminCreateUserModal({ onClose }: { onClose: () => void 
             />
           </div>
           {error && <p className="text-xs text-kf-error">{error}</p>}
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
             <button type="button" onClick={onClose} className="kf-btn-secondary !py-2 !px-4 text-sm">
               Cancel
             </button>
@@ -93,6 +92,6 @@ export default function AdminCreateUserModal({ onClose }: { onClose: () => void 
           </div>
         </form>
       </motion.div>
-    </div>
+    </ResponsiveDialog>
   );
 }

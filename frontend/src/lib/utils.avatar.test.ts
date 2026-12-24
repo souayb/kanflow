@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getAvatarColor, getAvatarInitials } from './utils';
 
-const AVATAR_COLORS = ['#0064E0', '#9360F7', '#F3425F', '#2ABBA7', '#FB724B', '#465A69'];
+const AVATAR_COLORS = ['#d6dad5', '#afb5ae', '#e4e1da', '#bec4c5', '#a8aca9', '#cbc7c3'];
 
 describe('getAvatarInitials', () => {
   it('returns first letters of two-word name', () => {

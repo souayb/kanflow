@@ -284,3 +284,113 @@ async fn post_blob_no_mongo_returns_503() {
     let (status, _) = post("/api/v1/blobs", r#"{"key":"k1","payload":{}}"#).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[tokio::test]
+async fn github_auth_starts_without_repository_and_consumes_state_on_denial() {
+    use kanflow_server::{config::GithubAppConfig, router, AppState};
+    let state = AppState::new(None, None, None).with_github_app(Some(GithubAppConfig {
+        client_id: "fixture".into(),
+        client_secret: "test-secret".into(),
+        slug: None,
+        frontend_url: "http://localhost:3000".into(),
+        callback_url: "http://localhost:3000/api/v1/integrations/github/callback".into(),
+    }));
+    let app = router(state);
+    let response = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/integrations/github/authorize")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    let data: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let url = reqwest::Url::parse(data["authorizeUrl"].as_str().unwrap()).unwrap();
+    assert_eq!(url.host_str(), Some("github.com"));
+    let params: std::collections::HashMap<_, _> = url.query_pairs().collect();
+    assert_eq!(params["code_challenge_method"], "S256");
+    assert_eq!(params["code_challenge"].len(), 43);
+    assert!(!data.to_string().contains("test-secret"));
+    assert_ne!(params["state"], data["selectionId"].as_str().unwrap());
+    for result in ["denied", "invalid_state"] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get(format!(
+                    "/api/v1/integrations/github/callback?error=access_denied&state={}",
+                    params["state"]
+                ))
+                .body(Body::empty())
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            response.headers()["location"],
+            format!("http://localhost:3000/?github={result}")
+        );
+    }
+}
+
+#[tokio::test]
+async fn github_setup_and_repository_list_require_an_active_flow() {
+    let (status, _) = post("/api/v1/integrations/github/register", "{}").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, body) = post(
+        "/api/v1/integrations/github/repositories",
+        r#"{"selectionId":"expired","page":1}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::GONE);
+    assert_eq!(body["error"], "selection_expired");
+}
+
+#[tokio::test]
+async fn local_cli_is_not_available_in_open_or_unconfigured_mode() {
+    let (_, status) = get("/api/v1/integrations/github").await;
+    assert_eq!(status["cliAvailable"], false);
+    let (status, body) = post("/api/v1/integrations/github/cli", "{}").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"], "cli_unavailable");
+}
+
+#[tokio::test]
+async fn native_calendar_is_disabled_by_default() {
+    let path = "/api/v1/calendar/local";
+    let (status, body) = get(path).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["available"], false);
+    let (status, _) = post(path, r#"{"action":"choose"}"#).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn calendar_events_validate_times_and_require_storage() {
+    let path = "/api/v1/calendar/events/00000000-0000-4000-8000-000000000001";
+    let body = r#"{"id":"00000000-0000-4000-8000-000000000001","title":"Review","notes":"","start":100,"end":200,"allDay":false}"#;
+    for invalid in [
+        body.replace("Review", " "),
+        body.replace("200,", "50,"),
+        body.replace("false", "true"),
+    ] {
+        assert_eq!(
+            send(Method::PUT, path, Some(&invalid)).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        send(Method::PUT, path, Some(body)).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        send(Method::DELETE, path, None).await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        get("/api/v1/calendar/events?start=1&end=2").await.0,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+}

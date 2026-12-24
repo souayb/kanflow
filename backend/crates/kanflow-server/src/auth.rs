@@ -54,6 +54,7 @@ pub struct Claims {
 /// Injected on every `/api/v1/*` request after JWT validation (or dev-open mode).
 #[derive(Clone, Debug)]
 pub struct KanflowAuth {
+    pub cli_allowed: bool,
     pub sub: String,
     pub email: Option<String>,
     pub name: Option<String>,
@@ -64,6 +65,7 @@ impl KanflowAuth {
     /// Used when Keycloak is not configured: contract tests and local API without auth.
     pub fn dev_open() -> Self {
         Self {
+            cli_allowed: false,
             sub: "dev-open".into(),
             email: None,
             name: Some("Dev".into()),
@@ -181,7 +183,16 @@ pub async fn require_auth(
                 .realm_access
                 .and_then(|r| r.roles)
                 .unwrap_or_default();
+            let cli_allowed = state.local_cli.as_ref().is_some_and(|access| {
+                access.allows(
+                    claims.email.as_deref(),
+                    req.headers()
+                        .get(header::ORIGIN)
+                        .and_then(|o| o.to_str().ok()),
+                )
+            });
             req.extensions_mut().insert(KanflowAuth {
+                cli_allowed,
                 sub: claims.sub,
                 email: claims.email,
                 name: claims.name,

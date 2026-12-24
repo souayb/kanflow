@@ -214,6 +214,7 @@ fn default_priority() -> String {
 }
 
 pub async fn create_task(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(project_id): Path<Uuid>,
     Json(body): Json<CreateTaskBody>,
@@ -276,7 +277,7 @@ pub async fn create_task(
 
     // ── Best-effort GitHub sync ────────────────────────────────────────────
     // Failures are logged, never fatal: the task already exists in Postgres.
-    if let Some(gh) = state.github_client() {
+    if let Some(gh) = state.github_client(&user) {
         match sync_new_issue(&gh, pool, &task).await {
             Ok(Some(updated)) => task = updated,
             Ok(None) => {}
@@ -360,6 +361,7 @@ pub struct UpdateTaskBody {
 }
 
 pub async fn update_task(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
     Json(body): Json<UpdateTaskBody>,
@@ -438,7 +440,7 @@ pub async fn update_task(
     };
 
     // ── Best-effort GitHub sync of the linked issue (title/body/open-closed) ─
-    if let (Some(gh), Some(number)) = (state.github_client(), task.github_issue_number) {
+    if let (Some(gh), Some(number)) = (state.github_client(&user), task.github_issue_number) {
         let closed = column_is_done(pool, task.column_id).await;
         let state_ = if closed {
             crate::github::IssueState::Closed
@@ -475,13 +477,14 @@ async fn column_is_done(pool: &sqlx::PgPool, column_id: Uuid) -> bool {
 /// Branch name: `task/<slug-of-title>-<first 8 chars of the task id>`, so it's
 /// readable and still unique without a second round trip to check for clashes.
 pub async fn create_task_branch(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
 ) -> impl IntoResponse {
     let Some(pool) = &state.pg else {
         return pg_unavailable();
     };
-    let Some(gh) = state.github_client() else {
+    let Some(gh) = state.github_client(&user) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "github_not_connected" })),
@@ -633,13 +636,14 @@ async fn maybe_move_for_pr_state(pool: &sqlx::PgPool, task: &TaskRow, pr_state: 
 // ── POST /api/v1/tasks/:task_id/github-pr ────────────────────────────────────
 
 pub async fn create_task_pr(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
 ) -> impl IntoResponse {
     let Some(pool) = &state.pg else {
         return pg_unavailable();
     };
-    let Some(gh) = state.github_client() else {
+    let Some(gh) = state.github_client(&user) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "github_not_connected" })),
@@ -731,6 +735,7 @@ pub struct LinkPrBody {
 // ── POST /api/v1/tasks/:task_id/github-pr/link ───────────────────────────────
 
 pub async fn link_task_pr(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
     Json(body): Json<LinkPrBody>,
@@ -738,7 +743,7 @@ pub async fn link_task_pr(
     let Some(pool) = &state.pg else {
         return pg_unavailable();
     };
-    let Some(gh) = state.github_client() else {
+    let Some(gh) = state.github_client(&user) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "github_not_connected" })),
@@ -800,13 +805,14 @@ pub async fn link_task_pr(
 // ── POST /api/v1/tasks/:task_id/github-pr/refresh ────────────────────────────
 
 pub async fn refresh_task_pr(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
 ) -> impl IntoResponse {
     let Some(pool) = &state.pg else {
         return pg_unavailable();
     };
-    let Some(gh) = state.github_client() else {
+    let Some(gh) = state.github_client(&user) else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
             Json(json!({ "error": "github_not_connected" })),
@@ -881,6 +887,7 @@ pub async fn refresh_task_pr(
 // ── DELETE /api/v1/tasks/:task_id ────────────────────────────────────────────
 
 pub async fn delete_task(
+    axum::Extension(user): axum::Extension<crate::auth::KanflowAuth>,
     State(state): State<AppState>,
     Path(task_id): Path<Uuid>,
 ) -> impl IntoResponse {
@@ -890,7 +897,7 @@ pub async fn delete_task(
 
     // Close the linked GitHub issue first (best-effort) — after the row is gone
     // we'd lose the issue number.
-    if let Some(gh) = state.github_client() {
+    if let Some(gh) = state.github_client(&user) {
         if let Ok(Some(number)) = sqlx::query_scalar::<_, Option<i32>>(
             "SELECT github_issue_number FROM tasks WHERE id = $1",
         )

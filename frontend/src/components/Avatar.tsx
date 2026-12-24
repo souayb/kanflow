@@ -24,7 +24,7 @@ export default function Avatar({ name, src, className }: AvatarProps) {
   return (
     <div
       className={cn(
-        'flex items-center justify-center rounded-full text-white font-medium select-none shrink-0',
+        'flex items-center justify-center rounded-full text-kf-near-black font-semibold select-none shrink-0',
         className
       )}
       style={{ backgroundColor: bg }}

@@ -1,9 +1,9 @@
 /**
  * KanbanView button interaction tests.
- * Validates: Add task button flow, Cancel button, Enter key submission, empty-title guard.
+ * Validates: Add task button flow, Cancel button, Enter key submission, empty-title guard, setup modal.
  */
 import React from 'react';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, act } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppProvider } from '../AppContext';
 import KanbanView from './KanbanView';
@@ -75,7 +75,30 @@ describe('KanbanView buttons', () => {
   });
 
   afterEach(() => {
+    cleanup();
+    sessionStorage.clear();
     vi.unstubAllGlobals();
+  });
+
+  it('keeps task ID search active when switching layouts', async () => {
+    await renderKanban();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search board' }), {
+      target: { value: '#000002' },
+    });
+    const list = screen.getByRole('button', { name: 'List' });
+    fireEvent.click(list);
+    expect(list).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Implement Dark Mode')).toBeInTheDocument();
+    expect(screen.queryByText('Finalize core typography')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Board' }));
+    expect(list).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByText('Implement Dark Mode')).toBeInTheDocument();
+  });
+
+  it('opens the first column composer from New task', async () => {
+    await renderKanban();
+    fireEvent.click(screen.getByRole('button', { name: 'New task' }));
+    expect(screen.getByPlaceholderText('Task title…')).toHaveFocus();
   });
 
   it('renders the board header with active project name', async () => {
@@ -135,9 +158,11 @@ describe('KanbanView buttons', () => {
 
     expect(screen.queryByPlaceholderText('Task title…')).not.toBeInTheDocument();
     expect(screen.getByText('My new task')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('My new task')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI refine/i })).toBeInTheDocument();
   });
 
-  it('pressing Enter in the task input submits the task', async () => {
+  it('pressing Enter in the task input submits the task and opens the setup modal', async () => {
     await renderKanban();
 
     const addButtons = screen.getAllByRole('button', { name: /Add task/i });
@@ -151,6 +176,8 @@ describe('KanbanView buttons', () => {
 
     expect(screen.queryByPlaceholderText('Task title…')).not.toBeInTheDocument();
     expect(screen.getByText('Enter-submitted task')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Enter-submitted task')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI refine/i })).toBeInTheDocument();
   });
 
   it('empty title does not submit — input stays visible', async () => {
@@ -165,5 +192,15 @@ describe('KanbanView buttons', () => {
     await act(async () => { fireEvent.click(confirmBtn ?? confirmBtns[0]); });
 
     expect(screen.getByPlaceholderText('Task title…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /AI refine/i })).not.toBeInTheDocument();
+  });
+
+  it('clicking an existing card opens the task modal', async () => {
+    await renderKanban();
+    fireEvent.click(screen.getByRole('button', { name: 'Implement Dark Mode' }));
+    const dialog = screen.getByRole('dialog', { name: 'Task details' });
+    expect(dialog.parentElement?.parentElement).toBe(document.body);
+    expect(screen.getByDisplayValue('Implement Dark Mode')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AI refine/i })).toBeInTheDocument();
   });
 });

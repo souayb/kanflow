@@ -70,17 +70,17 @@ export default function ProfileDropdown() {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 p-1 pl-2 pr-2 min-h-[44px] bg-kf-warm-gray hover:bg-kf-divider-gray/50 border border-kf-divider-gray rounded-full transition-colors"
+        className="flex items-center gap-3 p-2.5 w-full bg-kf-white hover:bg-kf-divider-gray/50 border border-kf-divider-gray rounded-2xl transition-colors"
       >
-        <div className="text-right hidden sm:block pr-1">
+        <div className="text-left flex-1 min-w-0 truncate">
           <div className="text-xs font-medium text-kf-charcoal leading-tight">{currentUser.name}</div>
           <div className="text-[10px] text-kf-slate">{currentUser.role}</div>
         </div>
-        <div className="relative shrink-0">
+        <div className="relative shrink-0 -order-1">
           <Avatar
             name={currentUser.name}
             src={currentUser.avatar}
-            className="w-8 h-8 text-xs border border-kf-divider-gray"
+            className="w-9 h-9 !rounded-xl text-xs border border-kf-divider-gray"
           />
           {(currentUser.privacy?.showOnlineStatus ?? true) && (
             <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-kf-success border-2 border-kf-white rounded-full" />
@@ -106,7 +106,7 @@ export default function ProfileDropdown() {
               initial={{ opacity: 0, scale: 0.98, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.98, y: 8 }}
-              className="absolute right-0 top-12 w-72 kf-card-elevated z-50 overflow-hidden rounded-[20px]"
+              className="fixed left-3 top-[min(5rem,15dvh)] w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100dvh-min(5rem,15dvh)-1rem)] overflow-y-auto kf-card-elevated z-50 rounded-[20px]"
             >
               {panel === 'menu' ? (
                 <div className="p-2">

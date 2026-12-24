@@ -90,6 +90,18 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/projects/{project_id}/activity",
             get(handlers::list_activity),
         )
+        .route(
+            "/api/v1/calendar/events",
+            get(handlers::events::list),
+        )
+        .route(
+            "/api/v1/calendar/events/{id}",
+            axum::routing::put(handlers::events::save).delete(handlers::events::remove),
+        )
+        .route(
+            "/api/v1/calendar/local",
+            get(handlers::calendar::status).post(handlers::calendar::read),
+        )
         // ── Integrations ──────────────────────────────────────────────────
         .route(
             "/api/v1/integrations/github",
@@ -98,8 +110,20 @@ pub fn router(state: AppState) -> Router {
                 .delete(handlers::disconnect_github),
         )
         .route(
+            "/api/v1/integrations/github/cli",
+            post(handlers::start_github_cli),
+        )
+        .route(
             "/api/v1/integrations/github/authorize",
             post(handlers::start_github_auth),
+        )
+        .route(
+            "/api/v1/integrations/github/repositories",
+            post(handlers::github_repositories),
+        )
+        .route(
+            "/api/v1/integrations/github/register",
+            post(handlers::github_setup::start),
         )
         // ── Chat (MongoDB) ────────────────────────────────────────────────
         .route(
@@ -119,6 +143,10 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/api/v1/integrations/github/callback",
             get(handlers::github_auth_callback),
+        )
+        .route(
+            "/api/v1/integrations/github/callback/register",
+            get(handlers::github_setup::finish),
         )
         .merge(api)
         .layer(

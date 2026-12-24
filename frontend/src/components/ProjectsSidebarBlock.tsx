@@ -1,3 +1,4 @@
+import ResponsiveDialog from './ResponsiveDialog';
 import React, { useState } from 'react';
 import { FolderPlus, Users, X, UserPlus } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -43,9 +44,9 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
   };
 
   return (
-    <div className="px-6 md:px-8 py-6 border-t border-kf-divider-gray space-y-6">
+    <div className="px-1 py-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-xs text-kf-secondary-text font-medium tracking-tight">Projects</div>
+        <div className="section-label">Projects</div>
         <button
           type="button"
           onClick={() => setShowNewProject(true)}
@@ -66,7 +67,7 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
                 onSelectProject();
               }}
               className={cn(
-                'flex-1 min-w-0 text-left px-3 py-2.5 rounded-[12px] transition-colors flex items-center justify-between text-sm font-medium',
+                'flex-1 min-w-0 text-left px-2 py-2 rounded-[12px] transition-colors flex items-center justify-between text-xs font-medium',
                 activeProjectId === project.id
                   ? 'bg-kf-baby-blue text-kf-meta-blue border border-kf-meta-blue/15'
                   : 'text-kf-slate hover:bg-kf-warm-gray border border-transparent',
@@ -97,7 +98,7 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
 
       {active && (
         <div className="pt-2 border-t border-kf-divider-gray/80">
-          <div className="flex items-center gap-2 mb-3 text-xs text-kf-secondary-text font-medium tracking-tight">
+          <div className="flex items-center gap-2 mb-3 section-label">
             <Users size={14} strokeWidth={1.75} />
             Project team
           </div>
@@ -112,7 +113,7 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
                   className="inline-flex items-center gap-1.5 pl-1 pr-2 py-1 rounded-full bg-kf-warm-gray border border-kf-divider-gray text-xs font-medium text-kf-charcoal"
                 >
                   <Avatar name={u.name} className="w-6 h-6 text-[9px]" />
-                  <span className="max-w-[7rem] truncate">{u.name}</span>
+                  <span className="max-w-[5rem] truncate">{u.name}</span>
                   {isOwner && (
                     <span className="text-[9px] uppercase tracking-wide text-kf-secondary-text shrink-0">Owner</span>
                   )}
@@ -181,13 +182,8 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
       )}
 
       {showNewProject && (
-        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-4 bg-kf-overlay/80 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="new-project-title"
-            className="w-full max-w-md bg-kf-white rounded-[24px] border border-kf-divider-gray shadow-2xl p-6 space-y-4"
-          >
+        <ResponsiveDialog labelledBy="new-project-title" onClose={() => setShowNewProject(false)}>
+          <div className="space-y-4">
             <div className="flex items-center justify-between">
               <h2 id="new-project-title" className="text-lg font-medium text-kf-charcoal">
                 New project
@@ -228,7 +224,7 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
                   placeholder="Optional context for your team"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
                 <button
                   type="button"
                   className="px-4 py-2.5 text-sm font-medium text-kf-slate hover:bg-kf-warm-gray rounded-[12px]"
@@ -242,7 +238,7 @@ export default function ProjectsSidebarBlock({ onSelectProject }: ProjectsSideba
               </div>
             </form>
           </div>
-        </div>
+        </ResponsiveDialog>
       )}
     </div>
   );

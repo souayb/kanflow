@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   type Project,
   type Task,
@@ -55,7 +55,9 @@ interface AppContextType {
   githubStatus: GithubIntegrationStatus;
   refreshGithubStatus: () => Promise<void>;
   setActiveProjectId: (id: string | null) => void;
-  addTask: (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'comments' | 'position'> & { position?: number }) => void;
+  addTask: (task: Omit<Task, 'id' | 'createdAt' | 'updatedAt' | 'comments' | 'position'> & { position?: number }) => string;
+  /** Follows optimistic create ids to the persisted server id after remap. */
+  resolveTaskId: (id: string) => string;
   updateTask: (id: string, updates: Partial<Task>) => void;
   deleteTask: (id: string) => void;
   createTaskBranch: (taskId: string) => Promise<void>;
@@ -158,6 +160,38 @@ function apiTaskToTask(t: ApiTask): Task {
     githubPrUrl: t.githubPrUrl,
     githubPrState: t.githubPrState,
   };
+}
+
+function mergePersistedTask(local: Task, server: Task): Task {
+  return {
+    ...server,
+    title: local.title,
+    description: local.description,
+    status: local.status,
+    priority: local.priority,
+    assigneeId: local.assigneeId,
+    dueDate: local.dueDate,
+    tags: local.tags,
+    position: local.position,
+    comments: local.comments,
+    dependencies: local.dependencies,
+    updatedAt: Math.max(local.updatedAt, server.updatedAt),
+    aiSuggested: local.aiSuggested ?? server.aiSuggested,
+    aiThinking: local.aiThinking ?? server.aiThinking,
+  };
+}
+
+function localEditsPatch(local: Task, server: Task): Partial<Task> | null {
+  const patch: Partial<Task> = {};
+  if (local.title !== server.title) patch.title = local.title;
+  if (local.description !== server.description) patch.description = local.description;
+  if (local.status !== server.status) patch.status = local.status;
+  if (local.priority !== server.priority) patch.priority = local.priority;
+  if (local.assigneeId !== server.assigneeId) patch.assigneeId = local.assigneeId;
+  if (local.dueDate !== server.dueDate) patch.dueDate = local.dueDate;
+  if (local.position !== server.position) patch.position = local.position;
+  if (local.tags.join('\0') !== server.tags.join('\0')) patch.tags = local.tags;
+  return Object.keys(patch).length ? patch : null;
 }
 
 function apiSessionToSession(s: ApiWorkSession): WorkSession {
@@ -366,6 +400,40 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
   const [globalSearchQuery, setGlobalSearchQuery] = useState('');
   const [pendingOpenTaskId, setPendingOpenTaskId] = useState<string | null>(null);
   const [boardNavSeq, setBoardNavSeq] = useState(0);
+  const tasksRef = useRef(tasks);
+  tasksRef.current = tasks;
+  const taskIdRemapRef = useRef<Record<string, string>>({});
+  const pendingCreateIdsRef = useRef<Set<string>>(new Set());
+  const persistPromisesRef = useRef<Map<string, Promise<string>>>(new Map());
+  const queuedTaskPatchesRef = useRef<Record<string, Partial<Task>>>({});
+  const pendingLocalTasksRef = useRef<Record<string, Task>>({});
+
+  const resolveTaskId = useCallback((id: string) => {
+    let current = id;
+    const seen = new Set<string>();
+    while (taskIdRemapRef.current[current] && !seen.has(current)) {
+      seen.add(current);
+      current = taskIdRemapRef.current[current];
+    }
+    return current;
+  }, []);
+
+  const taskMatchesId = useCallback(
+    (task: Task, id: string) => {
+      const resolved = resolveTaskId(id);
+      return task.id === id || task.id === resolved || resolveTaskId(task.id) === resolved;
+    },
+    [resolveTaskId],
+  );
+
+  const persistTaskId = useCallback(
+    async (id: string) => {
+      const waiter = persistPromisesRef.current.get(id) ?? persistPromisesRef.current.get(resolveTaskId(id));
+      if (waiter) await waiter;
+      return resolveTaskId(id);
+    },
+    [resolveTaskId],
+  );
   const [integrationSettings, setIntegrationSettingsState] = useState<IntegrationSettings>(initial.integrationSettings);
   const [dashboardChartDays, setDashboardChartDaysState] = useState<DashboardChartWindowDays>(initial.dashboardChartDays);
 
@@ -546,6 +614,14 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
       });
 
       if (apiOnline) {
+        pendingCreateIdsRef.current.add(tempId);
+        pendingLocalTasksRef.current[tempId] = newTask;
+        let settlePersist: (id: string) => void = () => {};
+        const persistPromise = new Promise<string>((resolve) => {
+          settlePersist = resolve;
+        });
+        persistPromisesRef.current.set(tempId, persistPromise);
+
         api
           .createTask(taskData.projectId, {
             title: taskData.title,
@@ -560,66 +636,124 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
             position,
           })
           .then(({ task }) => {
-            setTasks((prev) =>
-              prev.map((local) =>
-                local.id === tempId
-                  ? {
-                      ...apiTaskToTask(task),
-                      comments: local.comments,
-                      dependencies: local.dependencies,
-                    }
-                  : local,
-              ),
+            const realId = task.id;
+            const local = pendingLocalTasksRef.current[tempId] ?? tasksRef.current.find((t) => t.id === tempId);
+            const serverTask = apiTaskToTask(task);
+            taskIdRemapRef.current[tempId] = realId;
+            pendingCreateIdsRef.current.delete(tempId);
+            delete pendingLocalTasksRef.current[tempId];
+
+            if (local) {
+              const merged = mergePersistedTask(local, serverTask);
+              setTasks((prev) => prev.map((item) => (item.id === tempId ? merged : item)));
+              const queued = queuedTaskPatchesRef.current[tempId];
+              delete queuedTaskPatchesRef.current[tempId];
+              const patch = {
+                ...localEditsPatch(local, serverTask),
+                ...queued,
+              };
+              if (Object.keys(patch).length > 0) {
+                api.updateTask(realId, patch as Parameters<typeof api.updateTask>[1]).catch(() => {});
+              }
+            } else {
+              setTasks((prev) =>
+                prev.map((item) =>
+                  item.id === tempId
+                    ? { ...serverTask, comments: item.comments, dependencies: item.dependencies }
+                    : item,
+                ),
+              );
+            }
+
+            setNotifications((prev) =>
+              prev.map((n) => (n.relatedId === tempId ? { ...n, relatedId: realId } : n)),
             );
+            setPendingOpenTaskId((prev) => (prev === tempId ? realId : prev));
+            persistPromisesRef.current.delete(tempId);
+            settlePersist(realId);
           })
-          .catch(() => {/* keep optimistic state */});
+          .catch(() => {
+            pendingCreateIdsRef.current.delete(tempId);
+            persistPromisesRef.current.delete(tempId);
+            delete queuedTaskPatchesRef.current[tempId];
+            delete pendingLocalTasksRef.current[tempId];
+            settlePersist(tempId);
+          });
       }
+
+      return tempId;
     },
     [apiOnline, addNotification, currentUser, tasks],
   );
 
   const updateTask = useCallback(
     (id: string, updates: Partial<Task>) => {
+      const resolved = resolveTaskId(id);
       setTasks((prev) =>
-        prev.map((t) => (t.id === id ? { ...t, ...updates, updatedAt: Date.now() } : t)),
+        prev.map((t) => (taskMatchesId(t, id) ? { ...t, ...updates, updatedAt: Date.now() } : t)),
       );
 
-      if (apiOnline) {
-        api.updateTask(id, updates as Parameters<typeof api.updateTask>[1]).catch(() => {});
+      if (!apiOnline) return;
+
+      if (pendingCreateIdsRef.current.has(id) || pendingCreateIdsRef.current.has(resolved)) {
+        const pendingId = pendingCreateIdsRef.current.has(id) ? id : resolved;
+        const pendingLocal = pendingLocalTasksRef.current[pendingId];
+        if (pendingLocal) {
+          pendingLocalTasksRef.current[pendingId] = { ...pendingLocal, ...updates, updatedAt: Date.now() };
+        }
+        queuedTaskPatchesRef.current[pendingId] = {
+          ...queuedTaskPatchesRef.current[pendingId],
+          ...updates,
+        };
+        return;
       }
+
+      api.updateTask(resolved, updates as Parameters<typeof api.updateTask>[1]).catch(() => {});
     },
-    [apiOnline],
+    [apiOnline, resolveTaskId, taskMatchesId],
   );
 
   const deleteTask = useCallback(
     (id: string) => {
-      setTasks((prev) => prev.filter((t) => t.id !== id));
-      if (apiOnline) {
-        api.deleteTask(id).catch(() => {});
+      const resolved = resolveTaskId(id);
+      setTasks((prev) => prev.filter((t) => !taskMatchesId(t, id)));
+      delete pendingLocalTasksRef.current[id];
+      delete pendingLocalTasksRef.current[resolved];
+      if (!apiOnline) return;
+      if (pendingCreateIdsRef.current.has(id) || pendingCreateIdsRef.current.has(resolved)) {
+        void persistTaskId(id).then((persistedId) => {
+          api.deleteTask(persistedId).catch(() => {});
+        });
+        return;
       }
+      api.deleteTask(resolved).catch(() => {});
     },
-    [apiOnline],
+    [apiOnline, persistTaskId, resolveTaskId],
   );
 
   const createTaskBranch = useCallback(async (taskId: string) => {
-    const { task } = await api.createTaskBranch(taskId);
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? apiTaskToTask(task) : t)));
-  }, []);
+    const persistedId = await persistTaskId(taskId);
+    const { task } = await api.createTaskBranch(persistedId);
+    setTasks((prev) => prev.map((t) => (taskMatchesId(t, persistedId) ? apiTaskToTask(task) : t)));
+  }, [persistTaskId, taskMatchesId]);
 
   const createTaskPr = useCallback(async (taskId: string) => {
-    const { task } = await api.createTaskPr(taskId);
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? apiTaskToTask(task) : t)));
-  }, []);
+    const persistedId = await persistTaskId(taskId);
+    const { task } = await api.createTaskPr(persistedId);
+    setTasks((prev) => prev.map((t) => (taskMatchesId(t, persistedId) ? apiTaskToTask(task) : t)));
+  }, [persistTaskId, taskMatchesId]);
 
   const linkTaskPr = useCallback(async (taskId: string, number: number) => {
-    const { task } = await api.linkTaskPr(taskId, number);
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? apiTaskToTask(task) : t)));
-  }, []);
+    const persistedId = await persistTaskId(taskId);
+    const { task } = await api.linkTaskPr(persistedId, number);
+    setTasks((prev) => prev.map((t) => (taskMatchesId(t, persistedId) ? apiTaskToTask(task) : t)));
+  }, [persistTaskId, taskMatchesId]);
 
   const refreshTaskPr = useCallback(async (taskId: string) => {
-    const { task } = await api.refreshTaskPr(taskId);
-    setTasks((prev) => prev.map((t) => (t.id === taskId ? apiTaskToTask(task) : t)));
-  }, []);
+    const persistedId = await persistTaskId(taskId);
+    const { task } = await api.refreshTaskPr(persistedId);
+    setTasks((prev) => prev.map((t) => (taskMatchesId(t, persistedId) ? apiTaskToTask(task) : t)));
+  }, [persistTaskId, taskMatchesId]);
 
   const pushLocalActivity = useCallback(
     (partial: Omit<ActivityEvent, 'id' | 'createdAt'>) => {
@@ -773,19 +907,34 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
 
       setTasks((prev) =>
         prev.map((t) =>
-          t.id === taskId
+          taskMatchesId(t, taskId)
             ? { ...t, comments: [...t.comments, newComment], updatedAt: Date.now() }
             : t,
         ),
       );
+      const pendingId = pendingCreateIdsRef.current.has(taskId)
+        ? taskId
+        : pendingCreateIdsRef.current.has(resolveTaskId(taskId))
+          ? resolveTaskId(taskId)
+          : null;
+      if (pendingId && pendingLocalTasksRef.current[pendingId]) {
+        const pendingLocal = pendingLocalTasksRef.current[pendingId];
+        pendingLocalTasksRef.current[pendingId] = {
+          ...pendingLocal,
+          comments: [...pendingLocal.comments, newComment],
+          updatedAt: Date.now(),
+        };
+      }
 
       if (apiOnline) {
-        api
-          .addComment(taskId, { user_id: userId, user_name: newComment.userName, content })
-          .catch(() => {});
+        void persistTaskId(taskId).then((persistedId) => {
+          api
+            .addComment(persistedId, { user_id: userId, user_name: newComment.userName, content })
+            .catch(() => {});
+        });
       }
     },
-    [apiOnline, users],
+    [apiOnline, persistTaskId, taskMatchesId, users],
   );
 
   // ── Other mutations ──────────────────────────────────────────────────────
@@ -794,14 +943,15 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
   }, []);
 
   const addDependency = useCallback((taskId: string, dependencyId: string) => {
+    const resolvedDep = resolveTaskId(dependencyId);
     setTasks((prev) =>
       prev.map((t) =>
-        t.id === taskId
-          ? { ...t, dependencies: [...new Set([...(t.dependencies || []), dependencyId])] }
+        taskMatchesId(t, taskId)
+          ? { ...t, dependencies: [...new Set([...(t.dependencies || []), resolvedDep])] }
           : t,
       ),
     );
-  }, []);
+  }, [resolveTaskId, taskMatchesId]);
 
   const addPersonalTodo = useCallback(
     (content: string, linkedTaskId?: string) => {
@@ -1013,13 +1163,14 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
 
   const openTaskOnBoard = useCallback(
     (taskId: string) => {
-      const t = tasks.find((x) => x.id === taskId);
+      const resolved = resolveTaskId(taskId);
+      const t = tasks.find((x) => x.id === resolved || x.id === taskId);
       if (!t) return;
       setActiveProjectId(t.projectId);
-      setPendingOpenTaskId(taskId);
+      setPendingOpenTaskId(t.id);
       setBoardNavSeq((s) => s + 1);
     },
-    [tasks],
+    [resolveTaskId, tasks],
   );
 
   const setIntegrationSettings = useCallback(
@@ -1103,6 +1254,7 @@ export function AppProvider({ children, kcUser }: { children: React.ReactNode; k
         refreshGithubStatus,
         setActiveProjectId,
         addTask,
+        resolveTaskId,
         updateTask,
         deleteTask,
         createTaskBranch,

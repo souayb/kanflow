@@ -73,9 +73,10 @@ describe('AppContext', () => {
       renderWithContext((c) => { ctx = c; return null; });
 
       const initialCount = ctx.tasks.length;
+      let createdId = '';
 
       await act(async () => {
-        ctx.addTask({
+        createdId = ctx.addTask({
           title: 'New test task',
           description: 'desc',
           status: MOCK_COL_LAUNCH_TODO,
@@ -86,11 +87,14 @@ describe('AppContext', () => {
         });
       });
 
+      expect(createdId).toBeTruthy();
       expect(ctx.tasks).toHaveLength(initialCount + 1);
       const added = ctx.tasks.find((t) => t.title === 'New test task');
       expect(added).toBeDefined();
+      expect(added!.id).toBe(createdId);
       expect(added!.status).toBe(MOCK_COL_LAUNCH_TODO);
       expect(added!.comments).toEqual([]);
+      expect(ctx.resolveTaskId(createdId)).toBe(createdId);
     });
 
     it('generates a unique id for the new task', async () => {
