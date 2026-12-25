@@ -2,10 +2,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../AppContext';
 import {
   Plus,
-  MoreHorizontal,
+  CircleDashed, CircleCheck, CircleDot, ScanEye, Columns3, List, UserRound, ArrowDownWideNarrow, SlidersHorizontal, UserPlus,
   Calendar,
   MessageSquare,
-  Tag as TagIcon,
+
   Sparkles,
   Link as LinkIcon,
   Filter,
@@ -16,7 +16,7 @@ import {
   LayoutGrid,
   Rows3,
 } from 'lucide-react';
-import { cn, formatDate, getPriorityColor } from '../lib/utils';
+import { cn, formatDate } from '../lib/utils';
 import Avatar from './Avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { type Priority, type Task } from '../types';
@@ -106,9 +106,9 @@ function taskMatchesFilters(
     const hayG = `${task.title}\n${task.description}\n${task.tags.join(' ')}`.toLowerCase();
     if (!hayG.includes(qGlobal)) return false;
   }
-  const q = f.search.trim().toLowerCase();
+  const q = f.search.trim().toLowerCase().replace(/^#(?=[a-f0-9]+$)/, '');
   if (q) {
-    const hay = `${task.title}\n${task.description}\n${task.tags.join(' ')}`.toLowerCase();
+    const hay = `${task.id}\n${task.title}\n${task.description}\n${task.tags.join(' ')}`.toLowerCase();
     if (!hay.includes(q)) return false;
   }
 
@@ -185,11 +185,11 @@ function countActiveFilterBits(f: BoardFilters, globalSearch: string): number {
 
 const COLUMN_WIDTH: Record<BoardViewOptions['columnWidth'], string> = {
   narrow: 'w-[min(100%,17rem)]',
-  medium: 'w-[min(100%,20rem)]',
+  medium: 'board-auto',
   wide: 'w-[min(100%,26rem)]',
 };
 
-export default function KanbanView() {
+export default function KanbanView({ onCalendar }: { onCalendar?: () => void } = {}) {
   const {
     tasks,
     projects,
@@ -200,8 +200,13 @@ export default function KanbanView() {
     globalSearchQuery,
     pendingOpenTaskId,
     clearPendingOpenTask,
+    resolveTaskId,
   } = useApp();
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const focusNewTask = useCallback((input: HTMLInputElement | null) => {
+    input?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, []);
+  const [listMode, setListMode] = useState(false);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [isAddingTask, setIsAddingTask] = useState<string | null>(null);
   const [newTaskTitle, setNewTaskTitle] = useState('');
@@ -249,17 +254,32 @@ export default function KanbanView() {
       setFilterOpen(false);
       setViewOpen(false);
     };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setFilterOpen(false); setViewOpen(false); }
+    };
     document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', escape);
+    };
   }, [filterOpen, viewOpen]);
 
   useEffect(() => {
     if (!pendingOpenTaskId || !activeProjectId) return;
-    const t = tasks.find((x) => x.id === pendingOpenTaskId);
+    const resolved = resolveTaskId(pendingOpenTaskId);
+    const t = tasks.find((x) => x.id === resolved || x.id === pendingOpenTaskId);
     if (!t || t.projectId !== activeProjectId) return;
-    setSelectedTaskId(pendingOpenTaskId);
+    setSelectedTaskId(t.id);
     clearPendingOpenTask();
-  }, [pendingOpenTaskId, activeProjectId, tasks, clearPendingOpenTask]);
+  }, [pendingOpenTaskId, activeProjectId, tasks, clearPendingOpenTask, resolveTaskId]);
+
+  useEffect(() => {
+    if (!selectedTaskId) return;
+    const resolved = resolveTaskId(selectedTaskId);
+    if (resolved === selectedTaskId) return;
+    if (tasks.some((t) => t.id === resolved)) setSelectedTaskId(resolved);
+  }, [selectedTaskId, tasks, resolveTaskId]);
 
   const now = Date.now();
   const projectTasks = useMemo(
@@ -309,7 +329,7 @@ export default function KanbanView() {
 
   const handleAddTask = (columnId: string) => {
     if (!newTaskTitle.trim()) return;
-    addTask({
+    const id = addTask({
       title: newTaskTitle,
       description: '',
       status: columnId,
@@ -320,338 +340,342 @@ export default function KanbanView() {
     });
     setNewTaskTitle('');
     setIsAddingTask(null);
+    setSelectedTaskId(id);
   };
 
+  const overdue = projectTasks.filter(t => t.dueDate && t.dueDate < now && t.status !== doneColumnId).length;
+  const completed = projectTasks.filter(t => t.status === doneColumnId).length;
+
   return (
-    <div className="h-full flex flex-col gap-6 md:gap-8 overflow-hidden">
-      <div className="kf-section-dark rounded-[24px] px-6 py-8 md:px-10 md:py-10 shadow-inner relative">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6">
-          <div>
-            <p className="text-sm text-kf-slate font-normal mb-2">Active project</p>
-            <h2 className="text-2xl md:text-4xl font-medium tracking-tight text-kf-white">{activeProject.name}</h2>
-            <p className="text-kf-slate mt-2 max-w-xl text-sm md:text-base leading-relaxed">{activeProject.description}</p>
-            {hasFilters && (
-              <p className="text-xs text-kf-white/70 mt-3 font-medium">
-                Showing {filteredTasks.length} of {projectTasks.length} tasks in this project
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap items-start justify-end gap-2 shrink-0">
-            <div className="relative" ref={filterWrapRef}>
-              <button
-                type="button"
-                aria-expanded={filterOpen}
-                aria-haspopup="true"
-                onClick={() => {
-                  setViewOpen(false);
-                  setFilterOpen((o) => !o);
-                }}
-                className={cn(
-                  'kf-btn-secondary !text-kf-white/90 !border-white/20 hover:!bg-white/10 gap-2',
-                  hasFilters && '!border-kf-meta-blue-light/60 !bg-white/10',
-                )}
-              >
-                <Filter size={16} />
-                Filter
-                {filterCount > 0 && (
-                  <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-kf-meta-blue-light text-kf-near-black text-[10px] font-bold flex items-center justify-center">
-                    {filterCount}
-                  </span>
-                )}
-              </button>
-              {filterOpen && (
-                <div
-                  role="region"
-                  aria-label="Board filters"
-                  className="absolute right-0 z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-2xl border border-kf-divider-gray bg-kf-white shadow-2xl p-4 text-kf-charcoal"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-kf-slate">Filters</span>
-                    <button
-                      type="button"
-                      onClick={() => setFilterOpen(false)}
-                      className="p-1 rounded-lg text-kf-icon-secondary hover:bg-kf-warm-gray hover:text-kf-charcoal"
-                      aria-label="Close filters"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <label className="block text-[11px] font-medium text-kf-slate mb-1.5">Search</label>
-                  <div className="relative mb-4">
-                    <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-kf-icon-secondary" />
-                    <input
-                      type="search"
-                      className="kf-input text-sm w-full pl-9"
-                      placeholder="Title, description, tags…"
-                      value={filters.search}
-                      onChange={(e) => setFilters((p) => ({ ...p, search: e.target.value }))}
-                    />
-                  </div>
-
-                  <span className="block text-[11px] font-medium text-kf-slate mb-2">Priority</span>
-                  <div className="flex flex-wrap gap-2 mb-4">
-                    {(['low', 'medium', 'high'] as const).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        onClick={() =>
-                          setFilters((prev) => ({
-                            ...prev,
-                            priority: { ...prev.priority, [p]: !prev.priority[p] },
-                          }))
-                        }
-                        className={cn(
-                          'px-3 py-1.5 rounded-full text-xs font-semibold capitalize border transition-colors',
-                          filters.priority[p]
-                            ? 'border-kf-meta-blue/40 bg-kf-baby-blue/50 text-kf-meta-blue'
-                            : 'border-kf-divider-gray bg-kf-warm-gray text-kf-slate line-through decoration-kf-slate/50',
-                        )}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
-
-                  <label className="block text-[11px] font-medium text-kf-slate mb-1">Assignee</label>
-                  <select
-                    className="kf-input text-sm w-full mb-4"
-                    value={filters.assignee}
-                    onChange={(e) =>
-                      setFilters((p) => ({
-                        ...p,
-                        assignee: e.target.value as BoardFilters['assignee'],
-                      }))
-                    }
-                  >
-                    <option value="any">Anyone</option>
-                    <option value="unassigned">Unassigned</option>
-                    {users.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                      </option>
-                    ))}
-                  </select>
-
-                  {allTags.length > 0 && (
-                    <>
-                      <span className="block text-[11px] font-medium text-kf-slate mb-2">Tags (match any)</span>
-                      <div className="flex flex-wrap gap-1.5 mb-4 max-h-24 overflow-y-auto custom-scrollbar pr-1">
-                        {allTags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            onClick={() => toggleTagFilter(tag)}
-                            className={cn(
-                              'text-[10px] font-medium px-2 py-1 rounded-full border transition-colors',
-                              filters.tagKeys.includes(tag)
-                                ? 'border-kf-meta-blue bg-kf-meta-blue text-kf-white'
-                                : 'border-kf-divider-gray bg-kf-soft-gray text-kf-slate hover:border-kf-meta-blue/30',
-                            )}
-                          >
-                            {tag}
-                          </button>
-                        ))}
-                      </div>
-                    </>
-                  )}
-
-                  <label className="flex items-center gap-2 text-sm text-kf-charcoal mb-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded border-kf-divider-gray text-kf-meta-blue focus:ring-kf-meta-blue/30"
-                      checked={filters.hideCompleted}
-                      onChange={(e) => setFilters((p) => ({ ...p, hideCompleted: e.target.checked }))}
-                    />
-                    Hide completed column tasks
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-kf-charcoal mb-4 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded border-kf-divider-gray text-kf-meta-blue focus:ring-kf-meta-blue/30"
-                      checked={filters.overdueOnly}
-                      onChange={(e) => setFilters((p) => ({ ...p, overdueOnly: e.target.checked }))}
-                    />
-                    Overdue only
-                  </label>
-
-                  <div className="flex gap-2 pt-2 border-t border-kf-divider-gray">
-                    <button type="button" onClick={clearFilters} className="kf-btn-secondary text-xs !py-2 flex-1">
-                      Reset filters
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFilterOpen(false)}
-                      className="kf-btn-primary text-xs !py-2 flex-1"
-                    >
-                      Done
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div className="relative" ref={viewWrapRef}>
-              <button
-                type="button"
-                aria-expanded={viewOpen}
-                aria-haspopup="true"
-                onClick={() => {
-                  setFilterOpen(false);
-                  setViewOpen((o) => !o);
-                }}
-                className="kf-btn-primary !bg-kf-meta-blue-light !text-kf-near-black hover:!bg-kf-white gap-2"
-              >
-                <LayoutGrid size={16} />
-                View
-                <ChevronDown size={16} className={cn('transition-transform', viewOpen && 'rotate-180')} />
-              </button>
-              {viewOpen && (
-                <div
-                  role="region"
-                  aria-label="Board view options"
-                  className="absolute right-0 z-40 mt-2 w-[min(100vw-2rem,20rem)] rounded-2xl border border-kf-divider-gray bg-kf-white shadow-2xl p-4 text-kf-charcoal"
-                >
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-kf-slate">View</span>
-                    <button
-                      type="button"
-                      onClick={() => setViewOpen(false)}
-                      className="p-1 rounded-lg text-kf-icon-secondary hover:bg-kf-warm-gray"
-                      aria-label="Close view options"
-                    >
-                      <X size={16} />
-                    </button>
-                  </div>
-
-                  <span className="block text-[11px] font-medium text-kf-slate mb-1.5">Card density</span>
-                  <div className="flex rounded-xl border border-kf-divider-gray p-0.5 mb-4 bg-kf-soft-gray">
-                    <button
-                      type="button"
-                      onClick={() => setViewOptions((v) => ({ ...v, cardDensity: 'comfortable' }))}
-                      className={cn(
-                        'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors',
-                        viewOptions.cardDensity === 'comfortable'
-                          ? 'bg-kf-white text-kf-charcoal shadow-sm'
-                          : 'text-kf-slate hover:text-kf-charcoal',
-                      )}
-                    >
-                      <Rows3 size={14} />
-                      Comfortable
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewOptions((v) => ({ ...v, cardDensity: 'compact' }))}
-                      className={cn(
-                        'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors',
-                        viewOptions.cardDensity === 'compact'
-                          ? 'bg-kf-white text-kf-charcoal shadow-sm'
-                          : 'text-kf-slate hover:text-kf-charcoal',
-                      )}
-                    >
-                      <LayoutGrid size={14} />
-                      Compact
-                    </button>
-                  </div>
-
-                  <label className="block text-[11px] font-medium text-kf-slate mb-1">Column width</label>
-                  <select
-                    className="kf-input text-sm w-full mb-4"
-                    value={viewOptions.columnWidth}
-                    onChange={(e) =>
-                      setViewOptions((v) => ({
-                        ...v,
-                        columnWidth: e.target.value as BoardViewOptions['columnWidth'],
-                      }))
-                    }
-                  >
-                    <option value="narrow">Narrow</option>
-                    <option value="medium">Medium</option>
-                    <option value="wide">Wide</option>
-                  </select>
-
-                  <label className="block text-[11px] font-medium text-kf-slate mb-1.5">Sort tasks in columns</label>
-                  <select
-                    className="kf-input text-sm w-full mb-4"
-                    value={viewOptions.sortWithinColumn}
-                    onChange={(e) =>
-                      setViewOptions((v) => ({
-                        ...v,
-                        sortWithinColumn: e.target.value as BoardSort,
-                      }))
-                    }
-                  >
-                    <option value="manual">Manual (created order)</option>
-                    <option value="dueSoon">Due date (soonest first)</option>
-                    <option value="priorityDesc">Priority (high first)</option>
-                  </select>
-
-                  <label className="flex items-center gap-2 text-sm mb-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded border-kf-divider-gray text-kf-meta-blue"
-                      checked={viewOptions.showTagsOnCards}
-                      onChange={(e) => setViewOptions((v) => ({ ...v, showTagsOnCards: e.target.checked }))}
-                    />
-                    Show tags on cards
-                  </label>
-                  <label className="flex items-center gap-2 text-sm mb-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      className="rounded border-kf-divider-gray text-kf-meta-blue"
-                      checked={viewOptions.showMetaOnCards}
-                      onChange={(e) => setViewOptions((v) => ({ ...v, showMetaOnCards: e.target.checked }))}
-                    />
-                    Show due date and activity row
-                  </label>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setViewOptions(DEFAULT_VIEW);
-                      try {
-                        localStorage.removeItem(VIEW_OPTIONS_KEY);
-                      } catch {
-                        /* ignore */
-                      }
-                    }}
-                    className="mt-3 w-full kf-btn-secondary text-xs !py-2"
-                  >
-                    Reset view to defaults
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
+    <div className="board h-full flex flex-col gap-5">
+      <div className="flex flex-wrap justify-between items-end gap-4">
+        <div className="min-w-0">
+          <h2 className="text-[28px] md:text-[38px] leading-tight tracking-[-0.045em] break-words" title={activeProject.description}>{activeProject.name}</h2>
+          <p className="font-mono text-xs text-kf-slate mt-2">
+            {hasFilters && `${filteredTasks.length} of `}{projectTasks.length} tasks · {completed} completed · {overdue} overdue
+          </p>
         </div>
-      </div>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex -space-x-2">
-            {teamMembers.map((u) => (
-              <Avatar
-                key={u.id}
-                name={u.name}
-                className="w-9 h-9 text-xs border-2 border-kf-white shadow-sm"
-              />
-            ))}
-            {teamMembers.length === 0 && (
-              <span className="text-xs text-kf-slate px-2">No teammates yet</span>
-            )}
+        <div className="board-actions flex flex-wrap gap-3 items-center">
+          <div className="mode-switch" role="group" aria-label="Task layout">
+            <button aria-pressed={!listMode} onClick={() => setListMode(false)}><Columns3 size={15}/>Board</button>
+            <button aria-pressed={listMode} onClick={() => setListMode(true)}><List size={15}/>List</button>
+            {onCalendar && <button aria-pressed={false} onClick={onCalendar}><Calendar size={15}/>Calendar</button>}
           </div>
-          <button
-            type="button"
-            onClick={() => setInviteOpen(true)}
-            className="text-sm font-medium text-kf-meta-blue hover:text-kf-meta-blue-hover px-2 min-h-[44px]"
-          >
-            Invite teammates
+          <button className="kf-btn-primary text-xs font-semibold px-4" aria-label="New task" title="New task" disabled={!activeProject.columns.length}
+            onClick={() => setIsAddingTask(activeProject.columns[0].id)}>
+            <Plus size={16}/><span>New task</span>
           </button>
         </div>
       </div>
+      <div className="board-tools">
+        <label className="tool board-search">
+          <Search size={15}/>
+          <input type="search" aria-label="Search board" placeholder="Task or ID" value={filters.search}
+            onChange={e => setFilters({ ...filters, search: e.target.value })}/>
+        </label>
+        <label className="tool hidden lg:flex">
+          <UserRound size={14}/>
+          <select aria-label="Filter by assignee" value={filters.assignee} onChange={e => setFilters({...filters, assignee: e.target.value})}>
+            <option value="any">Assignee</option>
+            <option value="unassigned">Unassigned</option>
+            {users.map(user => <option key={user.id} value={user.id}>{user.name}</option>)}
+          </select>
+          <ChevronDown size={12}/>
+        </label>
+        <div ref={filterWrapRef}>
+          <button
+            type="button"
+            aria-expanded={filterOpen}
+            aria-haspopup="true"
+            onClick={() => {
+              setViewOpen(false);
+              setFilterOpen((o) => !o);
+            }}
+            className={cn(
+              'tool',
+              hasFilters && '!border-kf-meta-blue-light/60 !bg-white/10',
+            )}
+          >
+            <Filter size={16} />
+            Filter
+            {filterCount > 0 && (
+              <span className="min-w-[1.25rem] h-5 px-1 rounded-full bg-kf-meta-blue-light text-kf-white text-[10px] font-bold flex items-center justify-center">
+                {filterCount}
+              </span>
+            )}
+          </button>
+          {filterOpen && (
+            <div
+              role="region"
+              aria-label="Board filters"
+              className="board-popover absolute right-0 z-40 mt-2 w-[min(100vw-2rem,22rem)] rounded-2xl border border-kf-divider-gray bg-kf-white shadow-2xl p-4 text-kf-charcoal"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-kf-slate">Filters</span>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(false)}
+                  className="p-1 rounded-lg text-kf-icon-secondary hover:bg-kf-warm-gray hover:text-kf-charcoal"
+                  aria-label="Close filters"
+                >
+                  <X size={16} />
+                </button>
+              </div>
 
-      <div className="flex-1 flex gap-4 md:gap-6 overflow-x-auto pb-4 items-start custom-scrollbar">
-        {activeProject.columns.map((column) => {
+              <span className="block text-[11px] font-medium text-kf-slate mb-2">Priority</span>
+              <div className="flex flex-wrap gap-2 mb-4">
+                {(['low', 'medium', 'high'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() =>
+                      setFilters((prev) => ({
+                        ...prev,
+                        priority: { ...prev.priority, [p]: !prev.priority[p] },
+                      }))
+                    }
+                    className={cn(
+                      'px-3 py-1.5 rounded-full text-xs font-semibold capitalize border transition-colors',
+                      filters.priority[p]
+                        ? 'border-kf-meta-blue/40 bg-kf-baby-blue/50 text-kf-meta-blue'
+                        : 'border-kf-divider-gray bg-kf-warm-gray text-kf-slate line-through decoration-kf-slate/50',
+                    )}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+
+              <label className="block text-[11px] font-medium text-kf-slate mb-1">Assignee</label>
+              <select
+                className="kf-input text-sm w-full mb-4"
+                value={filters.assignee}
+                onChange={(e) =>
+                  setFilters((p) => ({
+                    ...p,
+                    assignee: e.target.value as BoardFilters['assignee'],
+                  }))
+                }
+              >
+                <option value="any">Anyone</option>
+                <option value="unassigned">Unassigned</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+
+              {allTags.length > 0 && (
+                <>
+                  <span className="block text-[11px] font-medium text-kf-slate mb-2">Tags (match any)</span>
+                  <div className="flex flex-wrap gap-1.5 mb-4 max-h-24 overflow-y-auto custom-scrollbar pr-1">
+                    {allTags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => toggleTagFilter(tag)}
+                        className={cn(
+                          'text-[10px] font-medium px-2 py-1 rounded-full border transition-colors',
+                          filters.tagKeys.includes(tag)
+                            ? 'border-kf-meta-blue bg-kf-meta-blue text-kf-white'
+                            : 'border-kf-divider-gray bg-kf-soft-gray text-kf-slate hover:border-kf-meta-blue/30',
+                        )}
+                      >
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <label className="flex items-center gap-2 text-sm text-kf-charcoal mb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-kf-divider-gray text-kf-meta-blue focus:ring-kf-meta-blue/30"
+                  checked={filters.hideCompleted}
+                  onChange={(e) => setFilters((p) => ({ ...p, hideCompleted: e.target.checked }))}
+                />
+                Hide completed column tasks
+              </label>
+              <label className="flex items-center gap-2 text-sm text-kf-charcoal mb-4 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-kf-divider-gray text-kf-meta-blue focus:ring-kf-meta-blue/30"
+                  checked={filters.overdueOnly}
+                  onChange={(e) => setFilters((p) => ({ ...p, overdueOnly: e.target.checked }))}
+                />
+                Overdue only
+              </label>
+
+              <div className="flex gap-2 pt-2 border-t border-kf-divider-gray">
+                <button type="button" onClick={clearFilters} className="kf-btn-secondary text-xs !py-2 flex-1">
+                  Reset filters
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilterOpen(false)}
+                  className="kf-btn-primary text-xs !py-2 flex-1"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div ref={viewWrapRef}>
+          <button
+            type="button"
+            aria-expanded={viewOpen}
+            aria-haspopup="true"
+            onClick={() => {
+              setFilterOpen(false);
+              setViewOpen((o) => !o);
+            }}
+            className="tool"
+          >
+            <SlidersHorizontal size={15} />
+            View
+            <ChevronDown size={16} className={cn('transition-transform', viewOpen && 'rotate-180')} />
+          </button>
+          {viewOpen && (
+            <div
+              role="region"
+              aria-label="Board view options"
+              className="board-popover absolute right-0 z-40 mt-2 w-[min(100vw-2rem,20rem)] rounded-2xl border border-kf-divider-gray bg-kf-white shadow-2xl p-4 text-kf-charcoal"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-kf-slate">View</span>
+                <button
+                  type="button"
+                  onClick={() => setViewOpen(false)}
+                  className="p-1 rounded-lg text-kf-icon-secondary hover:bg-kf-warm-gray"
+                  aria-label="Close view options"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <span className="block text-[11px] font-medium text-kf-slate mb-1.5">Card density</span>
+              <div className="flex rounded-xl border border-kf-divider-gray p-0.5 mb-4 bg-kf-soft-gray">
+                <button
+                  type="button"
+                  onClick={() => setViewOptions((v) => ({ ...v, cardDensity: 'comfortable' }))}
+                  className={cn(
+                    'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors',
+                    viewOptions.cardDensity === 'comfortable'
+                      ? 'bg-kf-white text-kf-charcoal shadow-sm'
+                      : 'text-kf-slate hover:text-kf-charcoal',
+                  )}
+                >
+                  <Rows3 size={14} />
+                  Comfortable
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewOptions((v) => ({ ...v, cardDensity: 'compact' }))}
+                  className={cn(
+                    'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-colors',
+                    viewOptions.cardDensity === 'compact'
+                      ? 'bg-kf-white text-kf-charcoal shadow-sm'
+                      : 'text-kf-slate hover:text-kf-charcoal',
+                  )}
+                >
+                  <LayoutGrid size={14} />
+                  Compact
+                </button>
+              </div>
+
+              <label className="block text-[11px] font-medium text-kf-slate mb-1">Column width</label>
+              <select
+                className="kf-input text-sm w-full mb-4"
+                value={viewOptions.columnWidth}
+                onChange={(e) =>
+                  setViewOptions((v) => ({
+                    ...v,
+                    columnWidth: e.target.value as BoardViewOptions['columnWidth'],
+                  }))
+                }
+              >
+                <option value="narrow">Narrow</option>
+                <option value="medium">Medium</option>
+                <option value="wide">Wide</option>
+              </select>
+
+              <label className="block text-[11px] font-medium text-kf-slate mb-1.5">Sort tasks in columns</label>
+              <select
+                className="kf-input text-sm w-full mb-4"
+                value={viewOptions.sortWithinColumn}
+                onChange={(e) =>
+                  setViewOptions((v) => ({
+                    ...v,
+                    sortWithinColumn: e.target.value as BoardSort,
+                  }))
+                }
+              >
+                <option value="manual">Manual (created order)</option>
+                <option value="dueSoon">Due date (soonest first)</option>
+                <option value="priorityDesc">Priority (high first)</option>
+              </select>
+
+              <label className="flex items-center gap-2 text-sm mb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-kf-divider-gray text-kf-meta-blue"
+                  checked={viewOptions.showTagsOnCards}
+                  onChange={(e) => setViewOptions((v) => ({ ...v, showTagsOnCards: e.target.checked }))}
+                />
+                Show tags on cards
+              </label>
+              <label className="flex items-center gap-2 text-sm mb-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-kf-divider-gray text-kf-meta-blue"
+                  checked={viewOptions.showMetaOnCards}
+                  onChange={(e) => setViewOptions((v) => ({ ...v, showMetaOnCards: e.target.checked }))}
+                />
+                Show due date and activity row
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setViewOptions(DEFAULT_VIEW);
+                  try {
+                    localStorage.removeItem(VIEW_OPTIONS_KEY);
+                  } catch {
+                    /* ignore */
+                  }
+                }}
+                className="mt-3 w-full kf-btn-secondary text-xs !py-2"
+              >
+                Reset view to defaults
+              </button>
+            </div>
+          )}
+        </div>
+        <label className="tool hidden sm:flex">
+          <ArrowDownWideNarrow size={15}/>
+          <select aria-label="Sort tasks" value={viewOptions.sortWithinColumn}
+            onChange={e => setViewOptions({...viewOptions, sortWithinColumn: e.target.value as BoardSort})}>
+            <option value="manual">Manual</option>
+            <option value="dueSoon">Due date</option>
+            <option value="priorityDesc">Priority</option>
+          </select>
+          <ChevronDown size={12}/>
+        </label>
+        <button className="ml-auto flex items-center gap-2 text-xs text-kf-slate hover:text-kf-charcoal" onClick={() => setInviteOpen(true)} aria-label="Invite teammates">
+          <span className="hidden sm:flex -space-x-1.5">
+            {teamMembers.slice(0, 4).map(u => <Avatar key={u.id} name={u.name} src={u.avatar} className="size-7 text-[10px] border-2 border-kf-soft-gray"/>)}
+          </span>
+          <UserPlus size={16}/><span className="hidden xl:inline">Invite</span>
+        </button>
+      </div>
+
+      <div className={cn("lanes custom-scrollbar", listMode && "list-mode")}>
+        {activeProject.columns.map((column, index) => {
+          const StatusIcon = column.id === doneColumnId ? CircleCheck : index === 0 ? CircleDashed : index === 1 ? CircleDot : ScanEye;
           const columnTasks = sortColumnTasks(
             filteredTasks.filter((t) => t.status === column.id),
             viewOptions.sortWithinColumn,
@@ -661,12 +685,13 @@ export default function KanbanView() {
           return (
             <div
               key={column.id}
-              className={cn(COLUMN_WIDTH[viewOptions.columnWidth], 'flex-shrink-0 flex flex-col max-h-full')}
+              className={cn(COLUMN_WIDTH[viewOptions.columnWidth], 'lane')}
             >
-              <div className="flex items-center justify-between mb-4 group px-1">
+              <div className="flex items-center justify-between mb-3 mt-1 px-1">
                 <div className="flex items-center gap-2 min-w-0">
+                  <span className="icon-tile"><StatusIcon size={16}/></span>
                   <h3 className="font-medium text-sm text-kf-charcoal truncate">{column.title}</h3>
-                  <span className="bg-kf-warm-gray text-kf-slate text-xs font-medium px-2.5 py-0.5 rounded-full border border-kf-divider-gray shrink-0">
+                  <span className="bg-kf-warm-gray text-kf-slate text-xs font-medium px-1.5 py-0.5 rounded-full border border-kf-divider-gray shrink-0">
                     {columnTasks.length}
                     {hasFilters && totalInColumn !== columnTasks.length ? (
                       <span className="text-kf-secondary-text font-normal">/{totalInColumn}</span>
@@ -675,29 +700,19 @@ export default function KanbanView() {
                 </div>
                 <button
                   type="button"
-                  className="text-kf-icon-secondary opacity-0 group-hover:opacity-100 hover:text-kf-charcoal transition-all p-1 rounded-[8px]"
+                  aria-label={`New task in ${column.title}`}
+                  onClick={() => setIsAddingTask(column.id)}
+                  className="text-kf-slate hover:text-kf-charcoal p-2"
                 >
-                  <MoreHorizontal size={18} />
+                  <Plus size={16}/>
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto space-y-3 pr-1 custom-scrollbar min-h-[50px]">
-                {columnTasks.map((task) => (
-                  <TaskCard
-                    key={task.id}
-                    task={task}
-                    doneColumnId={doneColumnId}
-                    density={viewOptions.cardDensity}
-                    showTags={viewOptions.showTagsOnCards}
-                    showMeta={viewOptions.showMetaOnCards}
-                    onClick={() => setSelectedTaskId(task.id)}
-                    onDelete={() => deleteTask(task.id)}
-                  />
-                ))}
-
-                {isAddingTask === column.id ? (
+              <div className="lane-tasks space-y-2.5 custom-scrollbar">
+                {isAddingTask === column.id && (
                   <div className="kf-card-elevated p-4 border-kf-meta-blue/25">
                     <input
+                      ref={focusNewTask}
                       autoFocus
                       className="kf-input mb-4 text-sm"
                       placeholder="Task title…"
@@ -718,11 +733,25 @@ export default function KanbanView() {
                       </button>
                     </div>
                   </div>
-                ) : (
+                )}
+                {columnTasks.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    doneColumnId={doneColumnId}
+                    density={viewOptions.cardDensity}
+                    showTags={viewOptions.showTagsOnCards}
+                    showMeta={viewOptions.showMetaOnCards}
+                    onClick={() => setSelectedTaskId(task.id)}
+                    onDelete={() => deleteTask(task.id)}
+                  />
+                ))}
+
+                {isAddingTask !== column.id && (
                   <button
                     type="button"
                     onClick={() => setIsAddingTask(column.id)}
-                    className="w-full py-3 min-h-[44px] flex items-center justify-center gap-2 text-sm font-medium text-kf-slate hover:bg-kf-white hover:text-kf-charcoal rounded-[20px] border border-dashed border-kf-divider-gray transition-all group/addbtn bg-kf-white/60"
+                    className="w-full py-3 min-h-[44px] flex items-center justify-center gap-2 text-xs text-kf-slate hover:bg-kf-white hover:text-kf-charcoal rounded-xl transition-colors group/addbtn"
                   >
                     <Plus size={18} className="group-hover/addbtn:scale-110 transition-transform" />
                     Add task
@@ -733,16 +762,6 @@ export default function KanbanView() {
           );
         })}
 
-        <button
-          type="button"
-          className={cn(
-            COLUMN_WIDTH[viewOptions.columnWidth],
-            'flex-shrink-0 min-h-[100px] flex items-center justify-center gap-2 text-sm font-medium text-kf-slate hover:bg-kf-white hover:border-kf-divider rounded-[20px] border border-dashed border-kf-divider-gray transition-all bg-kf-white/40',
-          )}
-        >
-          <Plus size={18} />
-          Add column
-        </button>
       </div>
 
       <AnimatePresence>
@@ -783,133 +802,44 @@ function TaskCard({
   const isBlocked = blockedBy.length > 0;
   const isDone = doneColumnId != null && task.status === doneColumnId;
 
+  const overdue = task.dueDate && task.dueDate < Date.now() && !isDone;
   return (
-    <motion.div
-      layoutId={task.id}
-      onClick={onClick}
-      className={cn(
-        'kf-card-elevated cursor-grab active:cursor-grabbing group relative overflow-hidden border-kf-divider-gray',
-        compact ? 'p-3' : 'p-4',
-        isBlocked ? 'border-kf-error/40 opacity-90' : 'hover:border-kf-meta-blue/20',
-      )}
-    >
-      {isBlocked && (
-        <div className="absolute inset-0 bg-kf-white/70 flex items-center justify-center pointer-events-none group-hover:bg-kf-white/50 transition-all">
-          <div className="bg-[rgba(255,123,145,0.15)] border border-kf-error/30 px-3 py-1.5 rounded-full flex items-center gap-2">
-            <LinkIcon size={12} className="text-kf-error" />
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-kf-error">Blocked</span>
-          </div>
-        </div>
-      )}
-
-      {task.aiSuggested && (
-        <div className="absolute top-0 right-0 p-1.5 bg-kf-baby-blue rounded-bl-[16px] border-l border-b border-kf-divider-gray">
-          <Sparkles size={compact ? 12 : 14} className="text-kf-meta-blue" />
-        </div>
-      )}
-
-      <div className={cn('flex items-start justify-between gap-2', compact ? 'mb-1.5' : 'mb-2')}>
-        <span
-          className={cn(
-            'uppercase font-semibold tracking-wide rounded-full',
-            compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2 py-1',
-            getPriorityColor(task.priority),
-          )}
-        >
-          {task.priority}
+    <motion.div layoutId={task.id} onClick={onClick}
+      className={cn('task-card group', compact && 'compact')}>
+      <div className="flex items-center gap-1 flex-wrap">
+        {showTags && task.tags.map(tag => <span className="task-tag" key={tag}>{tag}</span>)}
+        {task.aiSuggested && <Sparkles size={13} aria-label="AI suggested"/>}
+        <span className="ml-auto font-mono text-[10px] text-kf-secondary-text" title={task.id}>
+          #{task.id.slice(-6).toUpperCase()}
         </span>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onDelete();
-          }}
-          className="text-kf-icon-secondary opacity-0 group-hover:opacity-100 hover:text-kf-error transition-all p-1 rounded-[8px]"
-        >
-          <Trash2 size={compact ? 12 : 14} />
-        </button>
       </div>
-
-      <h4
-        className={cn(
-          'font-medium group-hover:text-kf-meta-blue transition-colors text-kf-charcoal leading-snug',
-          compact ? 'text-sm mb-2' : 'text-[15px] mb-3',
-        )}
-      >
-        {task.title}
+      <h4 className="font-medium text-[15px] leading-snug break-words">
+        <button type="button" className="text-left" onClick={e => { e.stopPropagation(); onClick(); }}>{task.title}</button>
       </h4>
-
-      {showTags && task.tags.length > 0 && (
-        <div className={cn('flex flex-wrap gap-1.5', compact ? 'mb-2 gap-1' : 'mb-4 gap-1.5')}>
-          {task.tags.map((tag) => (
-            <span
-              key={tag}
-              className={cn(
-                'flex items-center gap-1 bg-kf-baby-blue text-kf-meta-blue rounded-full font-medium border border-kf-meta-blue/10',
-                compact ? 'text-[9px] px-1.5 py-0.5' : 'text-[10px] px-2 py-1',
-              )}
-            >
-              <TagIcon size={compact ? 8 : 10} />
-              {tag}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {(showMeta || assignee) && (
-        <div
-          className={cn(
-            'flex items-center justify-between text-kf-slate gap-2',
-            showTags && task.tags.length > 0 && !compact ? '' : compact ? 'mt-0' : 'mt-0',
-          )}
-        >
-          {showMeta ? (
-            <div className="flex items-center gap-2 md:gap-3 flex-wrap min-w-0">
-              {task.dueDate && (
-                <div
-                  className={cn(
-                    'flex items-center gap-1 font-medium',
-                    compact ? 'text-[10px]' : 'text-[11px]',
-                    task.dueDate < Date.now() && !isDone ? 'text-kf-error' : '',
-                  )}
-                >
-                  <Calendar size={compact ? 10 : 12} />
-                  {formatDate(task.dueDate)}
-                </div>
-              )}
-              {task.comments.length > 0 && (
-                <div className={cn('flex items-center gap-1 font-medium', compact ? 'text-[10px]' : 'text-[11px]')}>
-                  <MessageSquare size={compact ? 10 : 12} />
-                  {task.comments.length}
-                </div>
-              )}
-              {task.dependencies && task.dependencies.length > 0 && (
-                <div
-                  className={cn(
-                    'flex items-center gap-1 font-medium text-kf-warning',
-                    compact ? 'text-[10px]' : 'text-[11px]',
-                  )}
-                >
-                  <LinkIcon size={compact ? 10 : 12} />
-                  {task.dependencies.length} linked
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="min-w-0 flex-1" />
-          )}
-
-          {assignee && (
-            <Avatar
-              name={assignee.name}
-              className={cn(
-                'border border-kf-divider-gray shadow-sm shrink-0',
-                compact ? 'w-6 h-6 text-[8px]' : 'w-7 h-7 text-[10px]',
-              )}
-            />
-          )}
-        </div>
-      )}
+      {!compact && task.description && <p className="task-copy">{task.description}</p>}
+      <div className="flex flex-wrap items-center gap-3 text-kf-icon-secondary text-[11px]">
+        {showMeta && task.dueDate && (
+          <span className={cn("flex items-center gap-1", overdue && "overdue")}>
+            <Calendar size={12}/>{overdue ? 'Overdue · ' : 'Due '}{formatDate(task.dueDate).split(',')[0]}
+          </span>
+        )}
+        <span className="flex items-center gap-1.5 capitalize">
+          <span className={cn("priority-bars", task.priority)}><i/><i/><i/></span>{task.priority}
+        </span>
+        {isBlocked && <span className="flex items-center gap-1"><LinkIcon size={12}/>Blocked</span>}
+      </div>
+      <div className="task-footer">
+        {assignee && <Avatar name={assignee.name} src={assignee.avatar} className="size-6 text-[9px]"/>}
+        <span className="truncate">{assignee?.name ?? 'Unassigned'}</span>
+        <button type="button" aria-label={`Delete ${task.title}`} onClick={e => { e.stopPropagation(); onDelete(); }}
+          className="ml-auto p-1 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-kf-error pointer-coarse:opacity-100">
+          <Trash2 size={13}/>
+        </button>
+        {showMeta && <>
+          {!!task.dependencies.length && <><LinkIcon size={12}/>{task.dependencies.length}</>}
+          <MessageSquare size={12}/>{task.comments.length}
+        </>}
+      </div>
     </motion.div>
   );
 }

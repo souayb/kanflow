@@ -155,6 +155,8 @@ services:
       GITHUB_OWNER_IS_ORG: "${GITHUB_OWNER_IS_ORG:-false}"
       # Preferred GitHub App authorization. Create a GitHub App with this
       # callback URL; PAT configuration remains available as a fallback.
+      GITHUB_APP_SETUP: "${GITHUB_APP_SETUP:-false}"
+      GITHUB_APP_SLUG: "${GITHUB_APP_SLUG:-}"
       GITHUB_APP_CLIENT_ID: "${GITHUB_APP_CLIENT_ID:-}"
       GITHUB_APP_CLIENT_SECRET: "${GITHUB_APP_CLIENT_SECRET:-}"
       GITHUB_APP_CALLBACK_URL: "${GITHUB_APP_CALLBACK_URL:-http://localhost:${FRONTEND_PORT:-3000}/api/v1/integrations/github/callback}"
@@ -185,6 +187,8 @@ services:
         VITE_KEYCLOAK_REALM: "kanflow"
         VITE_KEYCLOAK_CLIENT_ID: "kanflow-frontend"
         # API is same-origin through nginx; no host port is baked into the bundle.
+        VITE_GOOGLE_CALENDAR_CLIENT_ID: "${VITE_GOOGLE_CALENDAR_CLIENT_ID:-}"
+        VITE_MICROSOFT_CALENDAR_CLIENT_ID: "${VITE_MICROSOFT_CALENDAR_CLIENT_ID:-}"
         VITE_API_URL: ""
     ports:
       - "${FRONTEND_PORT:-3000}:80"

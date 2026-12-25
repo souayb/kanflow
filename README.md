@@ -190,6 +190,19 @@ npm run dev
 
 ---
 
+## Connect GitHub
+
+Open **Integrations → GitHub → Connect** (or **Manage** for an existing connection). The connector has one repository slot for the Kanflow instance. Signing in to GitHub leaves your Kanflow account and current repository unchanged until you confirm the replacement.
+
+- **Local GitHub CLI** — On a trusted single-user machine, sign in with `gh auth login --hostname github.com`. Run the backend directly with `KANFLOW_HOST=127.0.0.1`, Keycloak authentication, `GITHUB_CLI_EMAIL` set to your Kanflow account email and `FRONTEND_PUBLIC_URL` set to the exact local browser origin. Choose **Continue with GitHub CLI**, search the repository list and confirm. No GitHub App or token entry is needed. The server runs `gh api` under its own OS user and stores the GitHub account ID and Kanflow subject instead of an access token. Only that local login can sync or manage the CLI connection. Switching CLI accounts pauses synchronization. Disconnecting leaves the CLI signed in. Keep this option disabled on shared machines and servers.
+- **Existing GitHub App** — Set `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET` and optionally `GITHUB_APP_SLUG` on the backend. Install the app on the repositories you want to use.
+- **New private GitHub App** — Set `GITHUB_APP_SETUP=true` and restart the backend. A Keycloak administrator can select **Set up GitHub sign-in** and approve [GitHub's registration form](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Choose a unique name. Return to Kanflow and open **Install or manage repository access**. Install on selected repositories. The registration requests write access to contents, issues and pull requests. The setup option disappears after registration.
+- **Personal token** — Choose **Use a personal access token** and enter a fine-grained token, owner and repository. Token setup also works without a registered app.
+
+Set `FRONTEND_PUBLIC_URL` to the exact browser origin and `GITHUB_APP_CALLBACK_URL` to the browser-accessible backend route `/api/v1/integrations/github/callback`. With Compose, the frontend proxies that route. With separate development servers, use the backend port for the callback. Keep both URLs stable across restarts. Protect PostgreSQL and backups because they contain the connection token and, for in-app registration, the OAuth client secret. Environment credentials take precedence.
+
+For GitHub App connections, select **Sign in with GitHub**, approve access, then choose the repository and confirm within ten minutes in the same tab. In-progress authorizations are held in memory on a single API instance. If a token expires, sign in again. Projects v2 requires additional project permissions. **Disconnect GitHub** stops synchronization and revokes the connected GitHub App user token. It leaves the app registration intact.
+
 ## Changing the AI Model
 
 Any model available in the [Ollama library](https://ollama.com/library) can be used.
@@ -335,3 +348,16 @@ kanban/
 The UI follows a Meta Store-inspired design system documented in [`DESIGN.md`](./DESIGN.md). Key tokens are defined as CSS custom properties in `frontend/src/index.css` under `@theme`.
 
 All fonts are system fonts (`Helvetica Neue`, `Helvetica`, `Arial`) — no external font requests, fully offline-capable.
+
+## Calendar
+
+Choose **New event** for the selected date, double-click a date in Month, or click an empty slot in Week or Day. The all-day row creates an all-day event. The last day is inclusive. Open a Kanflow event in the agenda or timeline to edit or delete it. PostgreSQL stores these personal events under your signed-in account. Connected calendars remain read-only. Use Keycloak authentication for separate accounts, since unauthenticated development mode shares one identity.
+
+Open **Calendar → Add calendar** to show read-only events beside Kanflow deadlines. Switch between Month, Week and Day without losing the selected date. Select a day to see its agenda. Week and Day use local time and keep all-day events and deadlines above the hourly schedule. The project filter applies to tasks. **Export tasks** downloads deadlines separately. Opening Calendar restores saved sources after a reload. Use the × beside a source to forget it. Refresh reloads the visible month, and removing a source leaves the original calendar unchanged.
+
+- **On this Mac** works on macOS 14+ with a native backend. Sync any iCloud, Google or Exchange accounts in Apple Calendar first. Run `backend/calendar-macos/build.sh` from the repository root with Xcode command line tools installed. Start the API with Keycloak, `KANFLOW_HOST=127.0.0.1`, `KANFLOW_CALENDAR_HELPER=$PWD/backend/target/kanflow-calendar` (absolute path from repository root), `KANFLOW_CALENDAR_EMAIL` set to the signed-in user's email and `FRONTEND_PUBLIC_URL` set to the exact local frontend origin, such as `http://localhost:5188`. Use a separate API port and a trusted single-user Mac. macOS requests full calendar access for reading. Choose a calendar in the native window. Only titles, times and all-day flags for the requested range are returned. PostgreSQL stores the calendar identifier and display name against the signed-in Keycloak subject until removed. Event contents are fetched on demand. Revoke OS access in Privacy & Security → Calendars.
+- **Google Calendar** reads the primary calendar. Enable Calendar API and register a web OAuth client with your frontend origin in Google Cloud. Set `VITE_GOOGLE_CALENDAR_CLIENT_ID`. Allow the `calendar.events.readonly` scope and add test users if required by your consent screen.
+- **Microsoft Outlook** reads the default calendar. Register a Microsoft Entra single-page application with the redirect URI at your frontend origin plus `/calendar-auth.html` (for example `http://localhost:5188/calendar-auth.html`). Enable delegated Microsoft Graph `Calendars.ReadBasic` and set `VITE_MICROSOFT_CALENDAR_CLIENT_ID`.
+- **Import .ics file** stores the full snapshot in browser IndexedDB, scoped to the signed-in account, and reads it locally in a worker. Use a trusted browser profile. Removing the source deletes the snapshot. Files are limited to 5 MB and large recurrence expansions are bounded. Import a fresh copy for changes.
+
+Direct sign-in options appear when the corresponding public client ID is configured. Put IDs in `frontend/.env.local` for Vite or the root `.env` for Compose. Restart Vite or rebuild the frontend image after changes. Never put secrets in Vite settings. Direct Google and Microsoft sign-in uses tab session storage to survive reloads. Microsoft attempts silent renewal. You may need to sign in again after closing the tab, signing out or losing provider access. Google requires sign-in again when its access token expires.

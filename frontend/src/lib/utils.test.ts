@@ -10,8 +10,8 @@ describe('utils', () => {
   });
 
   it('getPriorityColor maps priorities to design tokens', () => {
-    expect(getPriorityColor('high')).toContain('#C80A28');
-    expect(getPriorityColor('medium')).toContain('#F7B928');
-    expect(getPriorityColor('low')).toContain('#007D1E');
+    expect(getPriorityColor('high')).toContain('text-kf-error');
+    expect(getPriorityColor('medium')).toContain('text-kf-warning');
+    expect(getPriorityColor('low')).toContain('text-kf-success');
   });
 });

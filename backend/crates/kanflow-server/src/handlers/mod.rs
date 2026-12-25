@@ -1,5 +1,8 @@
+pub mod events;
+pub mod calendar;
 mod collaboration;
 mod columns;
+pub mod github_setup;
 mod health;
 mod integrations;
 mod projects;
@@ -12,7 +15,8 @@ pub use collaboration::{
 pub use columns::{create_column, delete_column, list_columns, update_column};
 pub use health::health;
 pub use integrations::{
-    configure_github, disconnect_github, github_auth_callback, github_status, start_github_auth,
+    configure_github, disconnect_github, github_auth_callback, github_repositories, github_status,
+    start_github_auth, start_github_cli,
 };
 pub use projects::{
     add_project_member, create_project, delete_project, list_projects, remove_project_member,

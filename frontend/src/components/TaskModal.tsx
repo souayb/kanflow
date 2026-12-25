@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import { 
   X, 
@@ -55,8 +56,10 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
     linkTaskPr,
     refreshTaskPr,
     workSessions,
+    resolveTaskId,
   } = useApp();
-  const task = tasks.find((t) => t.id === taskId);
+  const resolvedTaskId = resolveTaskId(taskId);
+  const task = tasks.find((t) => t.id === resolvedTaskId) ?? tasks.find((t) => t.id === taskId);
   const [commentText, setCommentText] = useState('');
   const [isRefining, setIsRefining] = useState(false);
   const [aiResult, setAiResult] = useState<TaskEnhancementResult | null>(null);
@@ -72,7 +75,7 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
 
   useEffect(() => {
     setNewTag('');
-  }, [taskId]);
+  }, [resolvedTaskId]);
 
   const taskProject = projects.find((p) => p.id === task?.projectId);
   const columnsSorted = useMemo(
@@ -264,8 +267,9 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  // The workspace isolates its stacking context below the navigation sidebar.
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4">
       <motion.div 
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -275,16 +279,19 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
       />
 
       <motion.div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Task details"
         layoutId={taskId}
-        className="relative w-full max-w-2xl bg-kf-white rounded-[24px] shadow-2xl overflow-hidden flex flex-col max-h-[90vh] border border-kf-divider-gray"
+        className="relative w-full max-w-2xl bg-kf-white rounded-[24px] shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-1rem)] sm:max-h-[90dvh] border border-kf-divider-gray"
       >
-        <div className="px-6 py-4 border-b border-kf-divider-gray flex items-center justify-between bg-kf-soft-gray/60">
-          <div className="flex items-center gap-2 text-xs font-medium text-kf-slate">
+        <div className="px-4 sm:px-6 py-4 gap-2 shrink-0 border-b border-kf-divider-gray flex items-center justify-between bg-kf-soft-gray/60">
+          <div className="flex min-w-0 items-center gap-2 text-xs font-medium text-kf-slate">
             <span className="text-kf-meta-blue">Task</span>
             <ChevronRight size={14} className="text-kf-divider" />
             <span className="text-kf-charcoal truncate max-w-[12rem]">{task.id.slice(0, 8)}…</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={handleEnhance}
@@ -294,7 +301,7 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
               {isRefining ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
               AI refine
             </button>
-            <button type="button" onClick={onClose} className="p-2 hover:bg-kf-warm-gray rounded-[12px] text-kf-icon-secondary">
+            <button type="button" aria-label="Close task" onClick={onClose} className="p-2 hover:bg-kf-warm-gray rounded-[12px] text-kf-icon-secondary">
               <X size={20} />
             </button>
           </div>
@@ -302,7 +309,7 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto custom-scrollbar">
-          <div className="p-8">
+          <div className="p-4 sm:p-8">
             <input
               readOnly={isRefining}
               className="w-full text-2xl font-medium mb-6 focus:ring-0 outline-none bg-transparent text-kf-charcoal placeholder-kf-secondary-text"
@@ -850,7 +857,7 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
         </div>
 
         {/* Footer */}
-        <div className="px-8 py-4 bg-kf-warm-gray border-t border-kf-divider-gray flex items-center justify-between">
+        <div className="px-4 sm:px-8 py-4 shrink-0 gap-3 flex-wrap bg-kf-warm-gray border-t border-kf-divider-gray flex items-center justify-between">
           <button 
             onClick={() => {
               if (window.confirm('Execute node deletion? This action is irreversible.')) {
@@ -869,6 +876,7 @@ export default function TaskModal({ taskId, onClose }: TaskModalProps) {
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,
+    document.body,
   );
 }

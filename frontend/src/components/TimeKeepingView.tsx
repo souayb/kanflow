@@ -48,9 +48,9 @@ export default function TimeKeepingView() {
         <p className="text-kf-slate text-sm mt-2">Start a timer on a task and review recent entries.</p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 md:gap-8">
-        <div className="lg:col-span-2 space-y-6 md:space-y-8">
-          <div className="kf-card-elevated p-8 md:p-10 relative overflow-hidden">
+      <div className="time-panels grid grid-cols-1 @min-[900px]:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)] gap-5">
+        <div className="space-y-5">
+          <div className="kf-card-elevated p-5 @min-[750px]:p-8 relative overflow-hidden">
             <div className="relative z-10">
               <div className="flex items-center justify-between mb-8 flex-wrap gap-3">
                 <div className="flex items-center gap-2 text-kf-meta-blue font-medium text-sm">
@@ -65,7 +65,7 @@ export default function TimeKeepingView() {
               </div>
 
               <div className="flex flex-col items-center justify-center py-8">
-                <div className="text-5xl md:text-7xl font-medium text-kf-charcoal tracking-tight mb-4 tabular-nums">
+                <div className="text-[clamp(2.4rem,13cqw,4.5rem)] font-medium text-kf-charcoal tracking-tight mb-4 tabular-nums">
                   {formatDuration(elapsedTime || 0)}
                 </div>
                 {activeTask ? (
@@ -74,7 +74,7 @@ export default function TimeKeepingView() {
                     <h3 className="text-lg font-medium text-kf-meta-blue">{activeTask.title}</h3>
                   </div>
                 ) : (
-                  <p className="text-kf-slate text-sm">No timer active. Choose a task on the right.</p>
+                  <p className="text-kf-slate text-sm">No timer active. Choose a task to start.</p>
                 )}
               </div>
 
@@ -83,7 +83,7 @@ export default function TimeKeepingView() {
                   <button
                     type="button"
                     onClick={() => stopTimeLog(activeTimer.taskId)}
-                    className="kf-btn-primary !bg-kf-error hover:!bg-[#C80A28] gap-2"
+                    className="kf-btn-primary !bg-none !bg-kf-error gap-2"
                   >
                     <Square size={18} fill="currentColor" />
                     Stop timer
@@ -93,7 +93,7 @@ export default function TimeKeepingView() {
             </div>
           </div>
 
-          <div className="kf-card-elevated p-6 md:p-8">
+          <div className="kf-card-elevated p-4 @min-[750px]:p-6">
             <div className="flex items-center justify-between mb-6">
               <h3 className="font-medium text-sm text-kf-charcoal flex items-center gap-2">
                 <History size={16} className="text-kf-meta-blue" strokeWidth={1.75} />
@@ -133,19 +133,19 @@ export default function TimeKeepingView() {
         </div>
 
         <div className="space-y-6">
-          <div className="bg-kf-meta-blue p-8 rounded-[24px] shadow-lg text-kf-white relative overflow-hidden">
+          <div className="kf-card p-8 rounded-[24px] shadow-lg text-kf-charcoal relative overflow-hidden">
             <div className="absolute bottom-0 right-0 w-32 h-32 bg-white/10 rounded-full blur-2xl translate-y-10 translate-x-10" />
             <div className="relative z-10">
-              <h3 className="text-xs font-medium text-white/80 mb-2 uppercase tracking-wide">This week (sample)</h3>
+              <h3 className="text-xs font-medium text-kf-charcoal/80 mb-2 uppercase tracking-wide">This week (sample)</h3>
               <div className="text-3xl md:text-4xl font-medium tracking-tight mb-3 tabular-nums">{formatDuration(totalTimeThisWeek)}</div>
-              <div className="flex items-center gap-2 text-white/85 text-xs font-medium">
+              <div className="flex items-center gap-2 text-kf-charcoal/85 text-xs font-medium">
                 <TrendingUp size={14} />
                 Rolling 7-day window
               </div>
             </div>
           </div>
 
-          <div className="kf-card-elevated p-6 md:p-8">
+          <div className="kf-card-elevated p-4 @min-[750px]:p-6">
             <h3 className="font-medium text-sm text-kf-charcoal mb-4">Tasks to track</h3>
             <div className="space-y-2 max-h-[520px] overflow-y-auto custom-scrollbar pr-1">
               {projectTasks.map((task) => (

@@ -64,12 +64,12 @@ export default function PersonalTodoView() {
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-12 custom-scrollbar">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl md:text-4xl font-medium tracking-tight text-kf-charcoal">Personal todos</h2>
-          <p className="text-kf-slate text-sm mt-2">Private list and Eisenhower matrix (MISSION §5.7).</p>
+          <p className="text-kf-slate text-sm mt-2">Organize your private tasks by urgency and importance.</p>
         </div>
-        <div className="flex bg-kf-warm-gray p-1 rounded-full border border-kf-divider-gray">
+        <div className="flex w-fit bg-kf-warm-gray p-1 rounded-full border border-kf-divider-gray">
           <button
             type="button"
             onClick={() => setViewMode('list')}
@@ -95,10 +95,10 @@ export default function PersonalTodoView() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 lg:gap-8">
-        <div className="lg:col-span-3 space-y-6">
+      <div className="todo-panels grid grid-cols-1 @min-[900px]:grid-cols-[minmax(0,1fr)_280px] gap-5">
+        <div className="min-w-0 space-y-6">
           {viewMode === 'matrix' ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 @min-[600px]:grid-cols-2 gap-4">
               <MatrixQuadrant
                 title="Do first"
                 subtitle="Urgent & important"
@@ -137,7 +137,7 @@ export default function PersonalTodoView() {
               />
             </div>
           ) : (
-            <div className="kf-card-elevated p-6 md:p-8 min-h-[400px]">
+            <div className="kf-card-elevated p-3 @min-[620px]:p-6 min-h-[200px]">
               <div className="space-y-2">
                 <AnimatePresence initial={false}>
                   {personalTodos.map((todo) => (
@@ -260,12 +260,12 @@ function MatrixQuadrant({
   const header: Record<QuadrantVariant, string> = {
     urgent: 'text-kf-error',
     plan: 'text-kf-meta-blue',
-    delegate: 'text-[#9a7200]',
+    delegate: 'text-kf-warning',
     later: 'text-kf-slate',
   };
 
   return (
-    <div className={cn('p-5 md:p-6 rounded-[24px] border flex flex-col min-h-[280px] transition-colors', shell[variant])}>
+    <div className={cn('p-5 md:p-6 rounded-[24px] border flex flex-col min-h-[150px] @min-[600px]:min-h-[250px] transition-colors', shell[variant])}>
       <div className="mb-4">
         <div className="flex items-center gap-2 mb-1">
           <div className={cn('p-1.5 rounded-[10px] bg-kf-white/80 border border-kf-divider-gray', header[variant])}>
@@ -306,7 +306,7 @@ function MatrixQuadrant({
                 <button
                   type="button"
                   onClick={() => onUpdateQuadrant(todo.id)}
-                  className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-kf-icon-secondary hover:text-kf-error shrink-0"
+                  className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity p-1 text-kf-icon-secondary hover:text-kf-error shrink-0"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -316,7 +316,7 @@ function MatrixQuadrant({
         </AnimatePresence>
 
         {todos.length === 0 && (
-          <div className="h-full flex flex-col items-center justify-center opacity-50 py-10">
+          <div className="flex flex-col items-center justify-center opacity-70 py-4 @min-[600px]:py-10">
             <Target size={22} className="text-kf-divider mb-2" />
             <span className="text-xs text-kf-slate text-center">Nothing here yet</span>
           </div>
@@ -347,7 +347,7 @@ function TodoItem({
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, scale: 0.98 }}
       className={cn(
-        'flex items-center justify-between p-4 rounded-[16px] border transition-colors group gap-3',
+        'todo-item flex items-center justify-between p-4 rounded-[16px] border transition-colors group gap-3',
         todo.completed ? 'bg-kf-soft-gray border-kf-divider-gray' : 'bg-kf-white border-kf-divider-gray hover:border-kf-meta-blue/20',
       )}
     >
@@ -373,7 +373,7 @@ function TodoItem({
         </div>
       </div>
 
-      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity shrink-0">
         <div className="flex bg-kf-warm-gray rounded-[10px] p-0.5 border border-kf-divider-gray">
           {([1, 2, 3, 4] as const).map((q) => (
             <button

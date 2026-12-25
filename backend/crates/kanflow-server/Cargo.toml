@@ -7,6 +7,8 @@ description = "Kanflow API — Postgres (structured) + MongoDB (chat, config, do
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.22"
+sha2 = "0.10"
 axum = { version = "0.8", features = ["macros", "json"] }
 chrono = { version = "0.4", features = ["serde"] }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
@@ -17,7 +19,7 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sqlx = { version = "0.8", features = ["runtime-tokio", "postgres", "chrono", "uuid", "migrate"] }
 thiserror = "2.0"
-tokio = { version = "1.43", features = ["macros", "rt-multi-thread", "signal"] }
+tokio = { version = "1.43", features = ["macros", "rt-multi-thread", "signal", "process", "io-util", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
 tracing = "0.1"

@@ -6,6 +6,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Kanban } from 'lucide-react';
 import keycloak from '../lib/keycloak';
+import { clearCalendarSession } from '../lib/calendarSources';
 import { setTokenGetter } from '../lib/api';
 import { MOCK_USERS } from '../constants';
 import type { User } from '../types';
@@ -27,6 +28,18 @@ const AuthContext = createContext<AuthContextValue>({
   manageAccount: () => {},
   updatePassword: () => {},
 });
+
+export function calendarOwner() {
+  return JSON.stringify([keycloak.tokenParsed?.iss, keycloak.subject]);
+}
+
+async function endSession() {
+  try {
+    await clearCalendarSession(calendarOwner());
+  } finally {
+    await keycloak.logout({ redirectUri: window.location.origin });
+  }
+}
 
 export function useAuth(): AuthContextValue {
   return useContext(AuthContext);
@@ -60,18 +73,21 @@ function kcUserFromToken(): User | null {
 
 function LoadingScreen({ message }: { message: string }) {
   return (
-    <div className="flex h-screen items-center justify-center bg-[#F5F5F0]">
+    <div className="flex h-screen items-center justify-center bg-kf-soft-gray">
       <div className="text-center">
-        <div className="w-14 h-14 rounded-[16px] bg-[#0064E0] flex items-center justify-center mx-auto mb-5 animate-pulse shadow-lg">
-          <Kanban className="w-7 h-7 text-white" strokeWidth={2} />
+        <div className="w-14 h-14 rounded-[16px] bg-kf-meta-blue flex items-center justify-center mx-auto mb-5 animate-pulse shadow-lg">
+          <Kanban className="w-7 h-7 text-kf-white" strokeWidth={2} />
         </div>
-        <p className="text-[#5D6C7B] text-sm font-medium">{message}</p>
+        <p className="text-kf-slate text-sm font-medium">{message}</p>
       </div>
     </div>
   );
 }
 
 // ── Provider ──────────────────────────────────────────────────────────────
+
+// StrictMode replays effects, but the Keycloak singleton can only initialize once.
+let initialization: Promise<boolean> | undefined;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<'loading' | 'ok' | 'error'>('loading');
@@ -82,13 +98,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Register token getter so api.ts can attach Bearer headers
     setTokenGetter(() => keycloak.token);
 
-    keycloak
-      .init({
-        onLoad: 'login-required',
-        checkLoginIframe: false,
-        pkceMethod: 'S256',
-      })
+    let active = true;
+    initialization ??= keycloak.init({
+      onLoad: 'login-required',
+      checkLoginIframe: false,
+      pkceMethod: 'S256',
+    });
+    initialization
       .then((authenticated) => {
+        if (!active) return;
         if (authenticated) {
           setKcUser(kcUserFromToken());
 
@@ -99,20 +117,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               .then((refreshed) => {
                 if (refreshed) setKcUser(kcUserFromToken());
               })
-              .catch(() => keycloak.logout());
+              .catch(endSession);
           }, 30_000);
         }
         setStatus('ok');
       })
-      .catch(() => setStatus('error'));
+      .catch(() => { if (active) setStatus('error'); });
 
     return () => {
+      active = false;
       if (refreshIntervalRef.current) clearInterval(refreshIntervalRef.current);
     };
   }, []);
 
-  const logout = () =>
-    keycloak.logout({ redirectUri: window.location.origin });
+  const logout = endSession;
   const manageAccount = () => {
     void keycloak.accountManagement();
   };

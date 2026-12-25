@@ -28,7 +28,7 @@ export default function LayoutSearchResults({ query, open, onClose, onPickTask }
   useEffect(() => {
     if (!open) return;
     const onDoc = (e: MouseEvent) => {
-      if (wrapRef.current?.contains(e.target as Node)) return;
+      if (wrapRef.current?.parentElement?.contains(e.target as Node)) return;
       onClose();
     };
     document.addEventListener('mousedown', onDoc);

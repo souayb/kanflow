@@ -1,3 +1,4 @@
+import ResponsiveDialog from './ResponsiveDialog';
 import React from 'react';
 import { X, GripVertical, Eye, EyeOff, Layout, Plus } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -34,22 +35,22 @@ export default function DashboardCustomizer({ isOpen, onClose }: DashboardCustom
   return (
     <AnimatePresence>
       {isOpen && (
-        <>
-          <div className="fixed inset-0 bg-kf-overlay backdrop-blur-sm z-[60]" onClick={onClose} />
+        <ResponsiveDialog drawer labelledBy="dashboard-layout-title" onClose={onClose} dismissOutside>
           <motion.div
             initial={{ opacity: 0, x: 48 }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: 48 }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="fixed top-0 right-0 h-full w-full max-w-md bg-kf-white border-l border-kf-divider-gray shadow-2xl z-[70] flex flex-col"
+            className="h-full flex flex-col"
           >
-            <div className="p-6 border-b border-kf-divider-gray flex items-center justify-between">
+            <div className="shrink-0 p-3 sm:p-5 border-b border-kf-divider-gray flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <Layout size={20} className="text-kf-meta-blue" strokeWidth={1.75} />
-                <h2 className="text-lg font-medium tracking-tight text-kf-charcoal">Dashboard layout</h2>
+                <h2 id="dashboard-layout-title" className="text-lg font-medium tracking-tight text-kf-charcoal">Dashboard layout</h2>
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 onClick={onClose}
                 className="p-2 hover:bg-kf-warm-gray rounded-[12px] text-kf-icon-secondary hover:text-kf-charcoal transition-colors"
               >
@@ -57,7 +58,7 @@ export default function DashboardCustomizer({ isOpen, onClose }: DashboardCustom
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 custom-scrollbar">
               <div className="mb-8">
                 <h3 className="text-xs font-medium text-kf-secondary-text uppercase tracking-wide mb-4">Widget order</h3>
                 <div className="space-y-2">
@@ -65,7 +66,7 @@ export default function DashboardCustomizer({ isOpen, onClose }: DashboardCustom
                     <div
                       key={widget.id}
                       className={cn(
-                        'p-4 rounded-[16px] border flex items-center gap-4 transition-colors',
+                        'p-2 sm:p-4 rounded-[16px] border flex items-center gap-2 sm:gap-4 transition-colors',
                         widget.enabled
                           ? 'bg-kf-white border-kf-divider-gray hover:border-kf-meta-blue/25'
                           : 'bg-kf-soft-gray/80 border-kf-divider-gray/60 opacity-60',
@@ -124,13 +125,13 @@ export default function DashboardCustomizer({ isOpen, onClose }: DashboardCustom
               </div>
             </div>
 
-            <div className="p-6 border-t border-kf-divider-gray bg-kf-soft-gray/50">
+            <div className="shrink-0 p-3 sm:p-5 border-t border-kf-divider-gray bg-kf-soft-gray/50">
               <button type="button" onClick={onClose} className="kf-btn-primary w-full !py-3.5">
                 Done
               </button>
             </div>
           </motion.div>
-        </>
+        </ResponsiveDialog>
       )}
     </AnimatePresence>
   );

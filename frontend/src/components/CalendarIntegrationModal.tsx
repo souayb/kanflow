@@ -1,3 +1,4 @@
+import ResponsiveDialog from './ResponsiveDialog';
 import { Calendar, Download, X } from 'lucide-react';
 import { useApp } from '../AppContext';
 import { buildTaskCalendar, downloadCalendar } from '../lib/calendar';
@@ -21,15 +22,15 @@ export default function CalendarIntegrationModal({ onClose }: { onClose: () => v
   };
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black/40 flex items-center justify-center p-4">
-      <div className="kf-card-elevated rounded-[20px] w-full max-w-md p-6">
+    <ResponsiveDialog labelledBy="calendar-export-title" onClose={onClose}>
+      <div className="space-y-4">
         <div className="flex items-start justify-between gap-4 mb-5">
           <div className="flex gap-3">
-            <div className="p-2.5 rounded-xl bg-kf-baby-blue text-kf-meta-blue">
+            <div className="self-start shrink-0 p-2.5 rounded-xl bg-kf-baby-blue text-kf-meta-blue">
               <Calendar size={20} />
             </div>
             <div>
-              <h2 className="font-medium text-kf-charcoal">Calendar integration</h2>
+              <h2 id="calendar-export-title" className="font-medium text-kf-charcoal">Calendar integration</h2>
               <p className="text-xs text-kf-slate mt-1">
                 Export due dates to Apple Calendar, Google Calendar, or Outlook.
               </p>
@@ -75,6 +76,6 @@ export default function CalendarIntegrationModal({ onClose }: { onClose: () => v
           </button>
         </div>
       </div>
-    </div>
+    </ResponsiveDialog>
   );
 }

@@ -1,3 +1,4 @@
+import ResponsiveDialog from './ResponsiveDialog';
 import React, { useMemo, useState } from 'react';
 import { X, UserPlus } from 'lucide-react';
 import { useApp } from '../AppContext';
@@ -23,13 +24,8 @@ export default function InviteTeamModal({ open, onClose, projectId }: InviteTeam
   if (!open || !project) return null;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-4 bg-kf-overlay/80 backdrop-blur-sm">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="invite-team-title"
-        className="w-full max-w-md bg-kf-white rounded-[24px] border border-kf-divider-gray shadow-2xl p-6 space-y-4"
-      >
+    <ResponsiveDialog labelledBy="invite-team-title" onClose={onClose}>
+      <div className="space-y-4">
         <div className="flex items-center justify-between gap-2">
           <h2 id="invite-team-title" className="text-lg font-medium text-kf-charcoal flex items-center gap-2">
             <UserPlus size={20} className="text-kf-meta-blue" strokeWidth={1.75} />
@@ -89,6 +85,6 @@ export default function InviteTeamModal({ open, onClose, projectId }: InviteTeam
           </button>
         </div>
       </div>
-    </div>
+    </ResponsiveDialog>
   );
 }

@@ -84,8 +84,17 @@ function slugChannelId(name: string): string {
   return (s || `ch-${Date.now()}`).slice(0, 32);
 }
 
-export default function TeamChatDock() {
+export default function TeamChatDock({ onOpen }: { onOpen?: () => void }) {
+  const dock = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  useEffect(() => {
+    if (!isOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!dock.current?.contains(event.target as Node)) setIsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [isOpen]);
   const [tab, setTab] = useState<DockTab>('team');
   const [teamKind, setTeamKind] = useState<'channel' | 'dm'>('channel');
   const [dmPeerId, setDmPeerId] = useState<string | null>(null);
@@ -350,14 +359,14 @@ export default function TeamChatDock() {
     : 'Say hi to your team. Messages stay in this browser (localStorage), except #general when the server and Mongo are up.';
 
   return (
-    <div className="fixed bottom-6 right-6 z-50">
+    <div ref={dock} className="chat-dock" onKeyDown={e => { if (e.key === 'Escape') setIsOpen(false); }}>
       <AnimatePresence>
         {isOpen && (
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 16 }}
-            className="mb-4 w-[min(100vw-1.5rem,28rem)] h-[min(100dvh-6rem,640px)] bg-kf-white border border-kf-divider-gray rounded-[24px] shadow-2xl flex flex-col overflow-hidden"
+            className="chat-panel bg-kf-white border border-kf-divider-gray rounded-[24px] shadow-2xl flex flex-col overflow-hidden"
           >
             <div className="px-4 py-3 bg-kf-charcoal text-kf-white flex items-center justify-between gap-2 shrink-0">
               <div className="flex items-center gap-2 min-w-0">
@@ -395,7 +404,7 @@ export default function TeamChatDock() {
 
             {tab === 'team' && (
               <div className="flex flex-1 min-h-0 border-b border-kf-divider-gray">
-                <div className="w-[42%] max-w-[11rem] border-r border-kf-divider-gray bg-kf-soft-gray/50 flex flex-col text-xs shrink-0 min-h-0">
+                <div className="chat-threads w-[42%] max-w-[11rem] border-r border-kf-divider-gray bg-kf-soft-gray/50 flex flex-col text-xs shrink-0 min-h-0">
                   <div className="p-2 border-b border-kf-divider-gray/80">
                     <div className="relative">
                       <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-kf-secondary-text pointer-events-none" />
@@ -560,9 +569,9 @@ export default function TeamChatDock() {
               ) : (
                 <div className="relative">
                   <textarea
-                    rows={1}
+                    rows={1} aria-label="Message" title="Enter to send, Shift+Enter for a new line"
                     className="kf-input w-full pr-11 py-2.5 text-sm rounded-[12px] min-h-[42px] max-h-28 resize-y align-top"
-                    placeholder={tab === 'ai' ? 'Ask Kanflow AI…' : 'Message… (Enter to send, Shift+Enter for newline)'}
+                    placeholder={tab === 'ai' ? 'Ask Kanflow AI…' : 'Message…'}
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => {
@@ -588,14 +597,14 @@ export default function TeamChatDock() {
 
       <button
         type="button"
-        onClick={() => setIsOpen(!isOpen)}
+        onClick={() => { if (!isOpen) onOpen?.(); setIsOpen(!isOpen); }}
         className={cn(
-          'w-14 h-14 min-w-[56px] min-h-[56px] rounded-full flex items-center justify-center shadow-2xl transition-all duration-300 hover:scale-105 active:scale-95 relative',
-          isOpen ? 'bg-kf-charcoal text-kf-white' : 'bg-kf-meta-blue text-kf-white',
+          'chat-toggle flex items-center justify-center',
+          isOpen ? 'bg-kf-charcoal text-kf-white' : 'bg-kf-white text-kf-icon-secondary border border-kf-divider-gray hover:bg-kf-warm-gray',
         )}
-        aria-label={isOpen ? 'Close team chat' : 'Open team chat'}
+        aria-expanded={isOpen} aria-label={isOpen ? 'Close team chat' : 'Open team chat'}
       >
-        {isOpen ? <X size={22} /> : <MessageSquare size={22} strokeWidth={1.75} />}
+        {isOpen ? <X size={18} /> : <MessageSquare size={18} strokeWidth={1.75} />}
       </button>
     </div>
   );

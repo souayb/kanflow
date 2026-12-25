@@ -65,9 +65,9 @@ export default function ReportingView() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 md:gap-8">
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="kf-card-elevated p-6 md:p-8">
-          <div className="flex items-center justify-between mb-6">
+      <div className="grid grid-cols-1 @min-[890px]:grid-cols-2 gap-5">
+        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="kf-card-elevated p-4 @min-[680px]:p-6">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
             <h3 className="font-medium text-sm text-kf-charcoal flex items-center gap-2">
               <Users size={18} className="text-kf-meta-blue" strokeWidth={1.75} />
               Completion rate by assignee
@@ -79,15 +79,15 @@ export default function ReportingView() {
           <div className="h-[280px] md:h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={teamPerformance}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#DEE3E9" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#5D6C7B', fontWeight: 500 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#5D6C7B', fontWeight: 500 }} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-kf-divider-gray)" />
+                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--color-kf-slate)', fontWeight: 500 }} />
+                <YAxis width={34} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: 'var(--color-kf-slate)', fontWeight: 500 }} />
                 <Tooltip
                   cursor={{ fill: 'rgba(0,100,224,0.04)' }}
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: 'var(--color-kf-white)',
                     borderRadius: '12px',
-                    border: '1px solid #DEE3E9',
+                    border: '1px solid var(--color-kf-divider-gray)',
                     boxShadow: 'var(--shadow-kf-card)',
                   }}
                 />
@@ -95,7 +95,7 @@ export default function ReportingView() {
                   {teamPerformance.map((entry, index) => (
                     <Cell
                       key={index}
-                      fill={entry.efficiency > 70 ? '#31A24C' : entry.efficiency > 40 ? '#0064E0' : '#F7B928'}
+                      fill={entry.efficiency > 70 ? 'var(--color-kf-success)' : entry.efficiency > 40 ? 'var(--color-kf-chart-blue)' : 'var(--color-kf-warning)'}
                     />
                   ))}
                 </Bar>
@@ -115,7 +115,7 @@ export default function ReportingView() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
-          className="kf-card-elevated p-6 md:p-8"
+          className="kf-card-elevated p-4 @min-[680px]:p-6"
         >
           <h3 className="font-medium text-sm text-kf-charcoal mb-6 flex items-center gap-2">
             <Flame size={18} className="text-kf-error" strokeWidth={1.75} />
@@ -124,23 +124,23 @@ export default function ReportingView() {
           <div className="h-[280px] md:h-[300px]">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={bottleneckData}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#DEE3E9" />
-                <XAxis dataKey="phase" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#5D6C7B', fontWeight: 500 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: '#5D6C7B', fontWeight: 500 }} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-kf-divider-gray)" />
+                <XAxis dataKey="phase" axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--color-kf-slate)', fontWeight: 500 }} />
+                <YAxis width={34} axisLine={false} tickLine={false} tick={{ fontSize: 10, fill: 'var(--color-kf-slate)', fontWeight: 500 }} />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: 'var(--color-kf-white)',
                     borderRadius: '12px',
-                    border: '1px solid #DEE3E9',
+                    border: '1px solid var(--color-kf-divider-gray)',
                   }}
                 />
                 <Line
                   type="monotone"
                   dataKey="avgDays"
-                  stroke="#E41E3F"
+                  stroke="var(--color-kf-error)"
                   strokeWidth={3}
-                  dot={{ r: 5, fill: '#E41E3F', strokeWidth: 2, stroke: '#fff' }}
-                  activeDot={{ r: 7, stroke: '#0064E0', strokeWidth: 2 }}
+                  dot={{ r: 5, fill: 'var(--color-kf-error)', strokeWidth: 2, stroke: '#fff' }}
+                  activeDot={{ r: 7, stroke: 'var(--color-kf-chart-blue)', strokeWidth: 2 }}
                 />
               </LineChart>
             </ResponsiveContainer>
@@ -168,7 +168,7 @@ export default function ReportingView() {
           </button>
         </div>
         <div className="overflow-x-auto custom-scrollbar">
-          <table className="w-full text-left border-collapse">
+          <table className="team-summary w-full text-left border-collapse">
             <thead>
               <tr className="bg-kf-soft-gray text-[11px] font-medium text-kf-slate uppercase tracking-wide">
                 <th className="px-6 py-3">Member</th>
@@ -187,9 +187,9 @@ export default function ReportingView() {
                       <span className="font-medium text-sm text-kf-charcoal">{member.name}</span>
                     </div>
                   </td>
-                  <td className="px-4 py-4 text-sm text-kf-slate">{member.total}</td>
-                  <td className="px-4 py-4 text-sm text-kf-success font-medium">{member.completed}</td>
-                  <td className="px-4 py-4">
+                  <td data-label="Assigned" className="px-4 py-4 text-sm text-kf-slate">{member.total}</td>
+                  <td data-label="Done" className="px-4 py-4 text-sm text-kf-success font-medium">{member.completed}</td>
+                  <td data-label="Load" className="px-4 py-4">
                     <div className="w-28 h-1.5 bg-kf-divider-gray rounded-full overflow-hidden">
                       <div
                         className="h-full rounded-full bg-kf-meta-blue"
@@ -197,7 +197,7 @@ export default function ReportingView() {
                       />
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-right">
+                  <td data-label="Efficiency" className="px-6 py-4 text-right">
                     <div
                       className={cn(
                         'inline-flex items-center gap-1 text-xs font-semibold',
